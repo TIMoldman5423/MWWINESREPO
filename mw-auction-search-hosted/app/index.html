@@ -1168,7 +1168,7 @@ mark { background: rgba(201,168,76,0.18); color: var(--gold); border-radius: 1px
 <div id="helpPanel">
   <div class="help-head">
     <div class="help-title">How to use this tool</div>
-    <div class="hs-p" style="opacity:.6;margin:0 0 6px">Version 2026-12-05 mw-v4</div>
+    <div class="hs-p" style="opacity:.6;margin:0 0 6px">Version 2026-12-05 mw-v5</div>
     <button class="help-close" onclick="toggleHelp()">✕</button>
   </div>
   <div class="help-tabs">
@@ -1770,24 +1770,33 @@ document.getElementById('bidView').addEventListener('click',e=>{
 const SHEET_CSS = `.sheet{color:#000;background:#fff;font:11pt/1.35 Georgia,serif}
   .sheet h1{font-size:18pt;margin:0 0 2pt}
   .sheet .pmeta{font-size:9pt;color:#444;margin-bottom:6pt}.sheet .padv{font-size:9.5pt;margin:0 0 8pt}
-  .sheet .prow{display:grid;grid-template-columns:34pt 1fr 40pt 26pt 46pt 60pt 84pt;column-gap:6pt;padding:4pt 0;border-bottom:.5pt solid #999;break-inside:avoid;page-break-inside:avoid;font-size:10pt}
+  .sheet .prow{display:grid;grid-template-columns:34pt 1fr 40pt 26pt 46pt 60pt 84pt;column-gap:6pt;padding:4pt 0;border-bottom:.5pt solid #999;font-size:10pt}
   .sheet .phead{font-size:8.5pt;font-weight:bold;border-bottom:1.5pt solid #000;padding:3pt 0}
-  .sheet .pgrp{font-weight:bold;font-size:10pt;background:#eee;padding:4pt 4pt;margin-top:6pt;border-bottom:.5pt solid #999;break-after:avoid;page-break-after:avoid}
+  .sheet .pgrp{font-weight:bold;font-size:10pt;background:#eee;padding:4pt 4pt;margin-top:6pt;border-bottom:.5pt solid #999}
   .sheet .pgrp span{font-weight:normal;font-size:9pt;color:#444}
+  .sheet .pg{page-break-after:always;break-after:page}.sheet .pg:last-child{page-break-after:auto;break-after:auto}
   .sheet .pl{font-weight:bold;font-size:12pt}.sheet .pn{font-size:8.5pt;color:#555}.sheet .pbid{border-left:.5pt solid #999;padding-left:4pt}`;
 function sheetBody(ls) {
   const today=new Date().toLocaleDateString('en-AU',{day:'numeric',month:'long',year:'numeric'});
   const row=(l,inGrp)=>`<div class="prow"><div class="pl">${l.lot}</div><div>${inGrp?'':`<b>${esc(l.name)}</b>${l.region?', '+esc(l.region):''}`}${l.conditions?`<div class="pn">${esc(l.conditions)}</div>`:''}</div><div>${esc(l.vintage||'NV')}</div><div>${esc(l.qty||'')}</div><div>${esc(l.format||'')}</div><div>${esc(l.price||'')}</div><div class="pbid"></div></div>`;
-  return `<div class="sheet"><h1>Bid list</h1><div class="pmeta">Prepared ${today} · ${ls.length} lot${ls.length>1?'s':''}. Estimates are the catalogue's, not current bids.</div>
-    <div class="prow phead"><div>Lot</div><div>Wine</div><div>Vintage</div><div>Qty</div><div>Size</div><div>Estimate</div><div class="pbid">My max bid</div></div>`+
-    bidBlocks(ls).map(bl=>(bl.head?`<div class="pgrp">${esc(bl.head.name)}${bl.head.region?', '+esc(bl.head.region):''} <span>· ${esc(bl.head.format)} · ${bl.head.n} of ${bl.head.total} lots in your list</span></div>`:'')+bl.lots.map(l=>row(l,!!bl.head)).join('')).join('')+
-    `<div class="pmeta" style="margin-top:8pt">Lot numbers: ${ls.map(l=>l.lot).join(', ')}</div></div>`;
+  const colhead='<div class="prow phead"><div>Lot</div><div>Wine</div><div>Vintage</div><div>Qty</div><div>Size</div><div>Estimate</div><div class="pbid">My max bid</div></div>';
+  // Fixed pages with explicit breaks (Safari lays these out far more reliably than one long page). Heights are estimates in points.
+  const items=[];
+  bidBlocks(ls).forEach(bl=>{
+    if (bl.head) items.push({h:26,html:`<div class="pgrp">${esc(bl.head.name)}${bl.head.region?', '+esc(bl.head.region):''} <span>· ${esc(bl.head.format)} · ${bl.head.n} of ${bl.head.total} lots in your list</span></div>`});
+    bl.lots.forEach(l=>items.push({h:24+(l.conditions?11:0)+(!bl.head&&((l.name||'').length+(l.region||'').length>48)?13:0),html:row(l,!!bl.head)}));
+  });
+  const pages=[]; let cur=[], used=0, cap=470;
+  items.forEach(it=>{ if(used+it.h>cap && cur.length){ pages.push(cur); cur=[]; used=0; cap=640; } cur.push(it.html); used+=it.h; });
+  if (cur.length) pages.push(cur);
+  const head=`<h1>Bid list</h1><div class="pmeta">Prepared ${today} · ${ls.length} lot${ls.length>1?'s':''}. Estimates are the catalogue's, not current bids.</div>`;
+  return `<div class="sheet">`+pages.map((pg,i)=>`<div class="pg">${i===0?head:`<div class="pmeta">Bid list · page ${i+1} of ${pages.length}</div>`}${colhead}${pg.join('')}${i===pages.length-1?`<div class="pmeta" style="margin-top:8pt">Lot numbers: ${ls.map(l=>l.lot).join(', ')}</div>`:''}</div>`).join('')+`</div>`;
 }
 function printBids() {
   const ls=bidData();
   if (!ls.length) { alert('The bid list is empty. Click + beside a lot first.'); return; }
   const html='<!DOCTYPE html><html><head><meta charset="utf-8"><title>Bid list</title><style>@page{size:A4;margin:14mm}*{box-sizing:border-box}body{margin:0;padding:0}'+
-    '.bar{position:sticky;top:0;background:#222;color:#fff;font:13px system-ui,sans-serif;padding:10px 16px;display:flex;gap:14px;align-items:center}.bar button{font:inherit;padding:6px 16px;cursor:pointer}'+
+    '.bar{background:#222;color:#fff;font:13px system-ui,sans-serif;padding:10px 16px;display:flex;gap:14px;align-items:center}.bar button{font:inherit;padding:6px 16px;cursor:pointer}'+
     '.page{padding:16px 22px}@media print{.bar{display:none}.page{padding:0}}'+SHEET_CSS+'</style></head><body>'+
     '<div class="bar"><button onclick="window.print()">🖨 Print</button><span>Check the preview shows every page, then print or save as PDF. Close this tab when done.</span></div><div class="page">'+sheetBody(ls)+'</div></body></html>';
   // A real page (blob address) prints more reliably in Safari than text written into a blank window
