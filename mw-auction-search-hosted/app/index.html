@@ -586,6 +586,17 @@ select.fi {
 .rtable tr.child td.td-lot { padding-left: 26px; }
 .btn-rm { background: none; border: 1px solid var(--border); color: var(--text-muted); width: 24px; height: 24px; cursor: pointer; }
 .btn-rm:hover { color: #d66; border-color: #d66; }
+.td-note { font-size: 10px; color: var(--text-muted); margin-top: 3px; }
+.gchk { font-size: 11px; color: var(--text-dim); display: flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; }
+.rtable tr.grp { cursor: pointer; }
+.rtable tr.grp td { background: rgba(201,168,76,0.07); border-top: 1px solid var(--gold-dim); }
+.rtable tr.grp:hover td { background: rgba(201,168,76,0.12); }
+.rtable tr.grp .td-lot { color: var(--gold); font-weight: 600; }
+.rtable tr.child td { background: rgba(255,255,255,0.015); }
+.gcar { display: inline-block; width: 12px; }
+.btn-sel-grp { width: 24px; height: 24px; border: 1px solid var(--gold-dim); background: transparent; color: var(--gold); cursor: pointer; font-size: 14px; }
+.btn-sel-grp:hover { border-color: var(--gold); }
+.btn-sel-grp.on { background: var(--gold); color: var(--bg); }
 .gchk2 { font-size: 11px; color: var(--text-dim); display: flex; gap: 6px; align-items: center; cursor: pointer; }
 #printSheet { display: none; }
 @media print {
@@ -1091,6 +1102,7 @@ mark { background: rgba(201,168,76,0.18); color: var(--gold); border-radius: 1px
         <span class="rcount" id="rCount">—</span>
         <span>lots</span>
         <div class="active-tags" id="aTags"></div>
+        <label class="gchk"><input type="checkbox" id="fGroup" checked onchange="applyFilters()"> Group repeated wines</label>
         <button class="btn-bidlist" id="btnSummary" onclick="toggleSummary()">Σ Summary</button>
         <button class="btn-bidlist" id="btnBidList" onclick="toggleBidBar()">☰ Bid List</button>
       </div>
@@ -1156,7 +1168,7 @@ mark { background: rgba(201,168,76,0.18); color: var(--gold); border-radius: 1px
 <div id="helpPanel">
   <div class="help-head">
     <div class="help-title">How to use this tool</div>
-    <div class="hs-p" style="opacity:.6;margin:0 0 6px">Version 2026-12-05 mw-v2</div>
+    <div class="hs-p" style="opacity:.6;margin:0 0 6px">Version 2026-12-05 mw-v3</div>
     <button class="help-close" onclick="toggleHelp()">✕</button>
   </div>
   <div class="help-tabs">
@@ -1169,7 +1181,7 @@ mark { background: rgba(201,168,76,0.18); color: var(--gold); border-radius: 1px
 
     <div class="help-section on" id="ht-overview"><div class="hs-p">Search, filter and browse the Merchants of Wine auction catalogue, and build a bid list to take to the auction site.</div><div class="hs-title">Getting started</div><div class="hs-step"><div class="hs-step-n">1</div><div class="hs-step-body"><div class="hs-step-title">Search the catalogue</div><div class="hs-step-desc">The latest loaded month opens automatically. Use the filters across the top.</div></div></div><div class="hs-step"><div class="hs-step-n">2</div><div class="hs-step-body"><div class="hs-step-title">Build your bid list</div><div class="hs-step-desc">Click <code>+</code> on any wine, then copy the lot numbers into MW's site.</div></div></div><div class="hs-step"><div class="hs-step-n">3</div><div class="hs-step-body"><div class="hs-step-title">Each new month</div><div class="hs-step-desc">Capture it from MW's site and load the file. See the <strong>New month</strong> tab.</div></div></div><div class="hs-title">Sections</div><div class="hs-p">Sections are MW's own categories, such as Australian Wines, Bordeaux, Red Burgundy, White Burgundy, Champagne and Italian.</div><div class="hs-note">Searching works from the data held in this page and your browser. Only the fonts are fetched online.</div></div>
 <!-- SEARCH -->
-    <div class="help-section" id="ht-search">
+    <div class="help-section" id="ht-search"><div class="hs-title">Grouped wines</div><div class="hs-p">With <strong>Group repeated wines</strong> ticked (the default), lots of the same wine and size, in any vintage, show as one gold row giving the number of lots, vintages, bottles and the average estimate. Click the row to open the individual lots, and click again to close. The <code>+</code> on a gold row adds or removes all of its lots. Untick the box to see every lot on its own line.</div>
       <div class="hs-title">Search box</div>
       <div class="hs-p">Free text search across the wine name and region. Type a producer, grape, vineyard or any keyword. Results update as you type. Matching words are <strong>highlighted in gold</strong>.</div>
       <div class="hs-note">Try: <code>Penfolds</code> · <code>Shiraz 2010</code> · <code>Cru Classe</code> · <code>Chardonnay</code> · <code>Grange</code></div>
@@ -1497,18 +1509,12 @@ function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').repl
 function hl(t,q){if(!q||!t)return esc(t||'');return esc(t).replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),m=>`<mark>${m}</mark>`);}
 
 // ── Render table ──────────────────────────────────────────────────────────────
-function renderTable(q) {
-  const tbody=document.getElementById('tbody');
-  const nr=document.getElementById('noResults');
-  const rc=document.getElementById('rCount');
-  rc.textContent=filtered.length.toLocaleString();
-  if(!filtered.length){tbody.innerHTML='';nr.style.display='block';return;}
-  nr.style.display='none';
-  const rows=filtered.slice(0,MAX);
-  tbody.innerHTML=rows.map(l=>{
-    const sc=SCLS[l.section]||'s-ot';
-    const on=selLots.has(l.lot);
-    return `<tr class="${on?'sel':''}">
+let curGroups = [];
+const expGroups = new Set();
+function lotRow(l, q, child) {
+  const sc=SCLS[l.section]||'s-ot';
+  const on=selLots.has(l.lot);
+  return `<tr class="${on?'sel':''}${child?' child':''}">
       <td class="td-sel"><button class="btn-sel-row${on?' on':''}" id="sb-${l.lot}" data-lot="${l.lot}" onclick="toggleLot(${l.lot})">${on?'✓':'+'}</button></td>
       <td class="td-lot">${l.lot}</td>
       <td class="td-name"><div class="wine-name">${hl(l.name,q)}</div>${l.region?`<div class="wine-reg">${hl(l.region,q)}</div>`:''}</td>
@@ -1520,9 +1526,71 @@ function renderTable(q) {
       <td class="td-cond">${esc(l.conditions||'')}</td>
       <td class="td-price">${l.price?`<div class="price-val">${esc(l.price)}</div>`:'<span style="color:var(--text-muted)">—</span>'}</td>
     </tr>`;
-  }).join('');
-  if(filtered.length>MAX) rc.textContent=`${MAX} of ${filtered.length.toLocaleString()}`;
 }
+function grpRow(g, i, q, open) {
+  const money=x=>x===null?'—':'$'+Math.round(x).toLocaleString();
+  const span=g.v1===null?'NV':(g.v1===g.v2?String(g.v1):`${g.v1}–${g.v2}`)+(g.nv?' + NV':'');
+  const all=g.lots.every(l=>selLots.has(l.lot));
+  const secs=[...new Set(g.lots.map(l=>l.section||''))].map(x=>`<span class="sec-pill ${SCLS[x]||'s-ot'}">${esc(x)}</span>`).join(' ');
+  return `<tr class="grp${open?' open':''}" data-gi="${i}">
+      <td class="td-sel"><button class="btn-sel-grp${all?' on':''}" data-gi="${i}" title="Add or remove all ${g.lots.length} lots">${all?'✓':'+'}</button></td>
+      <td class="td-lot"><span class="gcar">${open?'▾':'▸'}</span> ${g.lots.length} lots</td>
+      <td class="td-name"><div class="wine-name">${hl(g.name,q)}</div>${g.region?`<div class="wine-reg">${hl(g.region,q)}</div>`:''}<div class="td-note">Click to ${open?'close':'show all '+g.lots.length+' lots'}</div></td>
+      <td class="td-vint">${esc(span)}${g.vs.size>1?` <span class="td-note">(${g.vs.size})</span>`:''}</td>
+      <td class="td-sec">${secs}</td>
+      <td class="td-geo">${hl(g.lots[0].geo_region,q)}</td>
+      <td class="td-qty">${g.bottles}</td>
+      <td class="td-fmt">${esc(g.format||'')}</td>
+      <td class="td-cond"></td>
+      <td class="td-price"><div class="price-val">${money(g.avg)}</div><div class="td-note">${money(g.lo)} – ${money(g.hi)}</div></td>
+    </tr>`;
+}
+function renderTable(q) {
+  const tbody=document.getElementById('tbody');
+  const nr=document.getElementById('noResults');
+  const rc=document.getElementById('rCount');
+  rc.textContent=filtered.length.toLocaleString();
+  if(!filtered.length){tbody.innerHTML='';nr.style.display='block';curGroups=[];return;}
+  nr.style.display='none';
+  const grouping=document.getElementById('fGroup').checked;
+  const map=new Map(), order=[];
+  for (const l of filtered) {
+    const k=grouping?l.name+'|'+l.format:String(l.lot);
+    let g=map.get(k);
+    if(!g){ map.set(k,g={key:k,name:l.name,format:l.format,region:l.region,lots:[],bottles:0,priced:0,total:0,lo:null,hi:null,v1:null,v2:null,nv:false,vs:new Set()}); order.push(g); }
+    const qn=parseInt(l.qty)||1, vn=parseInt(l.vintage)||0;
+    g.lots.push(l); g.bottles+=qn; g.vs.add(l.vintage||'NV');
+    if(vn){ if(g.v1===null||vn<g.v1) g.v1=vn; if(g.v2===null||vn>g.v2) g.v2=vn; } else g.nv=true;
+    if(l.price_num){ g.priced+=qn; g.total+=l.price_num*qn; if(g.lo===null||l.price_num<g.lo) g.lo=l.price_num; if(g.hi===null||l.price_num>g.hi) g.hi=l.price_num; }
+  }
+  curGroups=[];
+  let html='', shown=0, lots=0;
+  for (const g of order) {
+    if (shown>=MAX) break;
+    if (g.lots.length===1) { html+=lotRow(g.lots[0],q,false); shown++; lots++; continue; }
+    g.avg=g.priced?g.total/g.priced:null;
+    const i=curGroups.push(g)-1, open=expGroups.has(g.key)||!!onlyWine;
+    html+=grpRow(g,i,q,open); shown++; lots+=g.lots.length;
+    if (open) html+=g.lots.map(l=>lotRow(l,q,true)).join('');
+  }
+  tbody.innerHTML=html;
+  if(order.length>shown) rc.textContent=`${lots.toLocaleString()} of ${filtered.length.toLocaleString()}`;
+}
+document.getElementById('tbody').addEventListener('click',e=>{
+  const gb=e.target.closest('.btn-sel-grp');
+  if (gb) {
+    const g=curGroups[+gb.dataset.gi], all=g.lots.every(l=>selLots.has(l.lot));
+    g.lots.forEach(l=>all?selLots.delete(l.lot):selLots.add(l.lot));
+    syncRows(); syncField(); return;
+  }
+  const tr=e.target.closest('tr.grp');
+  if (tr && !onlyWine) {
+    const g=curGroups[+tr.dataset.gi];
+    if(expGroups.has(g.key)) expGroups.delete(g.key); else expGroups.add(g.key);
+    const st=document.getElementById('tableWrap').scrollTop;
+    renderTable(document.getElementById('fQ').value.trim().toLowerCase()); document.getElementById('tableWrap').scrollTop=st;
+  }
+});
 
 function renderTags(q,sec,reg,vf,vt,pm,px,fmt) {
   const tags=[];
@@ -1613,7 +1681,7 @@ function toggleLot(n) {
   if (selLots.has(n)) selLots.delete(n); else selLots.add(n);
   const btn=document.getElementById('sb-'+n);
   if(btn){ btn.classList.toggle('on',selLots.has(n)); btn.textContent=selLots.has(n)?'✓':'+'; btn.closest('tr').classList.toggle('sel',selLots.has(n)); }
-  syncField();
+  syncRows(); syncField();
 }
 
 function syncField() {
@@ -1626,6 +1694,10 @@ function syncRows() {
     const on=selLots.has(parseInt(b.dataset.lot));
     b.classList.toggle('on',on); b.textContent=on?'✓':'+';
     b.closest('tr').classList.toggle('sel',on);
+  });
+  document.querySelectorAll('.btn-sel-grp').forEach(b=>{
+    const g=curGroups[+b.dataset.gi], on=!!g&&g.lots.every(l=>selLots.has(l.lot));
+    b.classList.toggle('on',on); b.textContent=on?'✓':'+';
   });
 }
 
