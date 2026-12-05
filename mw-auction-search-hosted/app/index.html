@@ -1167,7 +1167,7 @@ mark { background: rgba(201,168,76,0.18); color: var(--gold); border-radius: 1px
 <div id="helpPanel">
   <div class="help-head">
     <div class="help-title">How to use this tool</div>
-    <div class="hs-p" style="opacity:.6;margin:0 0 6px">Version 2026-12-06 mw-v9</div>
+    <div class="hs-p" style="opacity:.6;margin:0 0 6px">Version 2026-12-06 mw-v11</div>
     <button class="help-close" onclick="toggleHelp()">✕</button>
   </div>
   <div class="help-tabs">
@@ -1219,11 +1219,11 @@ mark { background: rgba(201,168,76,0.18); color: var(--gold); border-radius: 1px
     </ol>
     </div><div class="hs-title">Each new month</div><div class="hs-p">
     <ol>
-      <li>Open www.mwwineauctions.com and choose <strong>Auction Search</strong>.</li>
+      <li>Open <a href="https://www.mwwineauctions.com" target="_blank" rel="noopener" style="color:var(--gold)">www.mwwineauctions.com ↗</a> and choose <strong>Auction Search</strong>, then pick the auction. The address in the browser bar should now include <code>/auction/</code> and a number; if it doesn't, the capture can fail. Don't use the Downloads link.</li>
       <li>Click <strong>MW Capture</strong> and keep the tab open until it says finished (about a minute).</li>
       <li>Come back here, press <strong>Load month</strong> and pick the .mwdata file in Downloads, or drag the file onto this page.</li>
     </ol>
-    <p>The loaded month is remembered in this browser. Loading a month clears the bid list.</p></div><div class="hs-note">To share a month, send the .mwdata file to someone who has this page; they load it the same way.</div></div>
+    <p>The loaded month is remembered in this browser. Each month keeps its own bid list.</p></div></div>
   </div>
 </div>
 
@@ -1341,7 +1341,10 @@ window.addEventListener('load', async ()=>{
     } catch(e) { /* fall back to the built-in month */ }
     if (d) useMonth(d);
     else if (DATA_B64) useMonth({meta:{name:CATALOGUE, captured:BUILT_IN}, lots:await unpack(DATA_B64)});
-    else document.querySelector('#searchNoData .nodata-title').textContent = 'To search an auction, first capture its catalogue from the auction website (press Setup to see how), then drag the file onto this page or press Load month.';
+    else {
+    document.querySelector('#searchNoData .nodata-title').textContent = 'To search an auction, first capture its catalogue from the auction website (press Setup to see how), then drag the file onto this page or press Load month.';
+    { const d=document.createElement('div'); d.style.cssText='margin-top:18px;text-align:center'; d.innerHTML='<a href="https://www.mwwineauctions.com" target="_blank" rel="noopener" style="display:inline-block;padding:9px 18px;border:1px solid var(--gold);color:var(--gold);text-decoration:none;font-size:12px;letter-spacing:.1em;text-transform:uppercase">Open MW auctions site ↗</a>'; document.querySelector('#searchNoData .nodata-title').after(d); }
+    }
   } catch(e) {
     document.querySelector('#searchNoData .nodata-title').textContent = 'Could not load catalogue: ' + e.message;
   }
