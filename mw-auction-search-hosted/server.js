@@ -31,6 +31,8 @@ const STARTED = new Date();
 
 function makeApp(pool) {
   const app = express();
+  // Express 4 never answers when an async handler throws (the browser shows a blank page), so catch and report it
+  ['get', 'post'].forEach(m => { const orig = app[m].bind(app); app[m] = (path, ...hs) => orig(path, ...hs.map(h => (h.length > 3 || typeof h !== 'function') ? h : (req, res, next) => { try { const r = h(req, res, next); if (r && r.catch) r.catch(next); } catch (e) { next(e); } })); });
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use(express.urlencoded({extended: false, limit: '20kb'}));
@@ -206,7 +208,7 @@ function makeApp(pool) {
   });
 
   app.use((req, res) => res.status(404).send(page('Not found', '<h1>Not found</h1>')));
-  app.use((err, req, res, next) => { console.error(err); res.status(500).send(page('Error', '<h1>Something went wrong</h1>')); });
+  app.use((err, req, res, next) => { console.error('[error]', req.method, req.path, err && err.stack || err); res.status(500).send(page('Error', '<h1>Something went wrong</h1>')); });
   return app;
 }
 
