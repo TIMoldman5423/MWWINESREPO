@@ -1168,7 +1168,7 @@ mark { background: rgba(201,168,76,0.18); color: var(--gold); border-radius: 1px
 <div id="helpPanel">
   <div class="help-head">
     <div class="help-title">How to use this tool</div>
-    <div class="hs-p" style="opacity:.6;margin:0 0 6px">Version 2026-12-05 mw-v6</div>
+    <div class="hs-p" style="opacity:.6;margin:0 0 6px">Version 2026-12-05 mw-v7</div>
     <button class="help-close" onclick="toggleHelp()">✕</button>
   </div>
   <div class="help-tabs">
@@ -1804,7 +1804,7 @@ function printBids() {
   // Prints from this page, the same way Cmd+P does
   document.getElementById('printSheet').innerHTML=sheetBody(ls);
   document.body.classList.add('printbids');
-  setTimeout(()=>window.print(),50);
+  window.print();   // straight from the click, so Safari does not ask 'trying to print'
   setTimeout(()=>document.body.classList.remove('printbids'),180000);
 }
 window.addEventListener('beforeprint',()=>{ if(bidsOn && selLots.size){ document.getElementById('printSheet').innerHTML=sheetBody(bidData()); document.body.classList.add('printbids'); } });
