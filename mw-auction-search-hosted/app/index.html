@@ -1159,7 +1159,6 @@ mark { background: rgba(201,168,76,0.18); color: var(--gold); border-radius: 1px
       </div>
 
     </div><!-- /searchUI -->
-<div id="printSheet"></div>
   </div><!-- /panelSearch -->
 
 </div><!-- /shell -->
@@ -1168,7 +1167,7 @@ mark { background: rgba(201,168,76,0.18); color: var(--gold); border-radius: 1px
 <div id="helpPanel">
   <div class="help-head">
     <div class="help-title">How to use this tool</div>
-    <div class="hs-p" style="opacity:.6;margin:0 0 6px">Version 2026-12-05 mw-v7</div>
+    <div class="hs-p" style="opacity:.6;margin:0 0 6px">Version 2026-12-06 mw-v9</div>
     <button class="help-close" onclick="toggleHelp()">✕</button>
   </div>
   <div class="help-tabs">
@@ -1228,6 +1227,7 @@ mark { background: rgba(201,168,76,0.18); color: var(--gold); border-radius: 1px
   </div>
 </div>
 
+<div id="printSheet"></div>
 <script>
 'use strict';
 const CATALOGUE = 'December 2026 auction';
@@ -1799,13 +1799,9 @@ function sheetBody(ls) {
   return `<div class="sheet">`+pages.map((pg,i)=>`<div class="pg">${i===0?head:`<div class="pmeta">Bid list · page ${i+1} of ${pages.length}</div>`}${colhead}${pg.join('')}${i===pages.length-1?`<div class="pmeta" style="margin-top:8pt">Lot numbers: ${ls.map(l=>l.lot).join(', ')}</div>`:''}</div>`).join('')+`</div>`;
 }
 function printBids() {
-  const ls=bidData();
-  if (!ls.length) { alert('The bid list is empty. Click + beside a lot first.'); return; }
-  // Prints from this page, the same way Cmd+P does
-  document.getElementById('printSheet').innerHTML=sheetBody(ls);
-  document.body.classList.add('printbids');
-  window.print();   // straight from the click, so Safari does not ask 'trying to print'
-  setTimeout(()=>document.body.classList.remove('printbids'),180000);
+  if (!bidData().length) { alert('The bid list is empty. Click + beside a lot first.'); return; }
+  // Same path as Cmd+P: the beforeprint handler below fills the sheet as the print starts
+  window.print();
 }
 window.addEventListener('beforeprint',()=>{ if(bidsOn && selLots.size){ document.getElementById('printSheet').innerHTML=sheetBody(bidData()); document.body.classList.add('printbids'); } });
 window.addEventListener('afterprint',()=>document.body.classList.remove('printbids'));
