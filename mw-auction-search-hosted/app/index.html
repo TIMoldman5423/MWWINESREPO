@@ -1168,7 +1168,7 @@ mark { background: rgba(201,168,76,0.18); color: var(--gold); border-radius: 1px
 <div id="helpPanel">
   <div class="help-head">
     <div class="help-title">How to use this tool</div>
-    <div class="hs-p" style="opacity:.6;margin:0 0 6px">Version 2026-12-05 mw-v3</div>
+    <div class="hs-p" style="opacity:.6;margin:0 0 6px">Version 2026-12-05 mw-v4</div>
     <button class="help-close" onclick="toggleHelp()">✕</button>
   </div>
   <div class="help-tabs">
@@ -1789,10 +1789,12 @@ function printBids() {
   const html='<!DOCTYPE html><html><head><meta charset="utf-8"><title>Bid list</title><style>@page{size:A4;margin:14mm}*{box-sizing:border-box}body{margin:0;padding:0}'+
     '.bar{position:sticky;top:0;background:#222;color:#fff;font:13px system-ui,sans-serif;padding:10px 16px;display:flex;gap:14px;align-items:center}.bar button{font:inherit;padding:6px 16px;cursor:pointer}'+
     '.page{padding:16px 22px}@media print{.bar{display:none}.page{padding:0}}'+SHEET_CSS+'</style></head><body>'+
-    '<div class="bar"><button onclick="window.print()">🖨 Print</button><span>Check the preview shows every page, then print or save as PDF.</span></div><div class="page">'+sheetBody(ls)+'</div></body></html>';
-  const w=window.open('','_blank');
-  if (w) { w.document.open(); w.document.write(html); w.document.close(); }
-  else { document.getElementById('printSheet').innerHTML=sheetBody(ls); document.body.classList.add('printbids'); window.print(); setTimeout(()=>document.body.classList.remove('printbids'),500); }
+    '<div class="bar"><button onclick="window.print()">🖨 Print</button><span>Check the preview shows every page, then print or save as PDF. Close this tab when done.</span></div><div class="page">'+sheetBody(ls)+'</div></body></html>';
+  // A real page (blob address) prints more reliably in Safari than text written into a blank window
+  const url=URL.createObjectURL(new Blob([html],{type:'text/html'}));
+  const w=window.open(url,'_blank');
+  if (w) { try{ w.focus(); }catch(e){} setTimeout(()=>URL.revokeObjectURL(url),120000); }
+  else { URL.revokeObjectURL(url); document.getElementById('printSheet').innerHTML=sheetBody(ls); document.body.classList.add('printbids'); window.print(); setTimeout(()=>document.body.classList.remove('printbids'),500); }
 }
 window.addEventListener('beforeprint',()=>{ if(bidsOn && selLots.size){ document.getElementById('printSheet').innerHTML=sheetBody(bidData()); document.body.classList.add('printbids'); } });
 window.addEventListener('afterprint',()=>document.body.classList.remove('printbids'));
