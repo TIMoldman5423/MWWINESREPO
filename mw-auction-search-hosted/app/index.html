@@ -586,6 +586,8 @@ select.fi {
 .rtable tr.child td.td-lot { padding-left: 26px; }
 .btn-rm { background: none; border: 1px solid var(--border); color: var(--text-muted); width: 24px; height: 24px; cursor: pointer; }
 .btn-rm:hover { color: #d66; border-color: #d66; }
+.nudge { animation: nudge 1.2s ease-in-out infinite; border-color: var(--gold) !important; color: var(--gold) !important; }
+@keyframes nudge { 0%,100% { box-shadow: 0 0 0 0 rgba(201,168,76,0.0); } 50% { box-shadow: 0 0 0 6px rgba(201,168,76,0.35); } }
 .td-note { font-size: 10px; color: var(--text-muted); margin-top: 3px; }
 .gchk { font-size: 11px; color: var(--text-dim); display: flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; }
 .rtable tr.grp { cursor: pointer; }
@@ -1168,7 +1170,7 @@ mark { background: rgba(201,168,76,0.18); color: var(--gold); border-radius: 1px
 <div id="helpPanel">
   <div class="help-head">
     <div class="help-title">How to use this tool</div>
-    <div class="hs-p" style="opacity:.6;margin:0 0 6px">Version 2026-12-06 mw-v13</div>
+    <div class="hs-p" style="opacity:.6;margin:0 0 6px">Version 2026-12-06 mw-v14</div>
     <button class="help-close" onclick="toggleHelp()">✕</button>
   </div>
   <div class="help-tabs">
@@ -1279,9 +1281,20 @@ function useMonth(d) {
   ['fQ','fVf','fVt','fPmin','fPmax','fSec','fReg','fFmt'].forEach(id=>document.getElementById(id).value='');
   const when = new Date(d.meta.captured).toLocaleDateString('en-AU',{day:'numeric',month:'short',year:'numeric'});
   document.getElementById('btnRemoveMonth').style.display='';
+  unnudge();
   setDBStatus(`${d.meta.name} · ${allLots.length.toLocaleString()} lots · captured ${when}`);
   initSearch();
 }
+
+// When you come back to this page with no month loaded, highlight the Load month button
+function nudgeLoad() {
+  if (allLots && allLots.length) return;
+  document.querySelectorAll('#btnLoadBig, .topbar-right .btn-clr[onclick*="monthInput"]').forEach(b=>b.classList.add('nudge'));
+}
+function unnudge() { document.querySelectorAll('.nudge').forEach(b=>b.classList.remove('nudge')); }
+window.addEventListener('focus', nudgeLoad);
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) nudgeLoad(); });
+document.getElementById('monthInput').addEventListener('click', unnudge);
 
 // Hosted version only: counts catalogue loads. Never sends catalogue content.
 function track(kind, detail) {
@@ -1345,7 +1358,10 @@ window.addEventListener('load', async ()=>{
     else if (DATA_B64) useMonth({meta:{name:CATALOGUE, captured:BUILT_IN}, lots:await unpack(DATA_B64)});
     else {
     document.querySelector('#searchNoData .nodata-title').textContent = 'To search an auction, first capture its catalogue from the auction website (press Setup to see how), then drag the file onto this page or press Load month.';
-    { const d=document.createElement('div'); d.style.cssText='margin-top:18px;text-align:center'; d.innerHTML='<a href="https://www.mwwineauctions.com" target="_blank" rel="noopener" style="display:inline-block;padding:9px 18px;border:1px solid var(--gold);color:var(--gold);text-decoration:none;font-size:12px;letter-spacing:.1em;text-transform:uppercase">Open MW auctions site ↗</a>'; document.querySelector('#searchNoData .nodata-title').after(d); }
+    { const d=document.createElement('div'); d.style.cssText='margin-top:18px;text-align:center;display:flex;gap:12px;justify-content:center;flex-wrap:wrap';
+      const st='display:inline-block;padding:9px 18px;border:1px solid var(--gold-dim);background:transparent;color:var(--gold);text-decoration:none;font:inherit;font-size:12px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer';
+      d.innerHTML='<a href=\"https://www.mwwineauctions.com\" target=\"_blank\" rel=\"noopener\" style=\"'+st+'\">1 · Open MW auctions site ↗</a><button id=\"btnLoadBig\" style=\"'+st+'\" onclick=\"document.getElementById(\'monthInput\').click()\">2 · Load month</button>';
+      document.querySelector('#searchNoData .nodata-title').after(d); }
     }
   } catch(e) {
     document.querySelector('#searchNoData .nodata-title').textContent = 'Could not load catalogue: ' + e.message;
