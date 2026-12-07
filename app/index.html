@@ -1,0 +1,1851 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MW Auction — Catalogue Search</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Source+Code+Pro:wght@300;400;500&display=swap');
+
+:root {
+  --bg: #0e0c0a;
+  --surface: #1a1714;
+  --surface2: #252118;
+  --surface3: #2e2820;
+  --border: #3a3328;
+  --border2: #4a4338;
+  --gold: #c9a84c;
+  --gold-dim: #7a6430;
+  --gold-bg: rgba(201,168,76,0.08);
+  --text: #e8e0d0;
+  --text-dim: #b8ad98;
+  --text-muted: #7a6e5e;
+  --green: #4caf72;
+  --red: #c94c4c;
+  --amber: #c9894c;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Source Code Pro', monospace;
+  font-size: 13px;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size: 40px 40px;
+  opacity: 0.12;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── SHELL ─────────────────────────────────────────────────────────────────── */
+#shell {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── TOP BAR ───────────────────────────────────────────────────────────────── */
+#topBar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 28px;
+  height: 52px;
+  border-bottom: 1px solid var(--border);
+  gap: 24px;
+  background: var(--bg);
+}
+
+.logo {
+  font-family: 'Playfair Display', serif;
+  font-size: 18px;
+  color: var(--gold);
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.logo-sub {
+  font-size: 10px;
+  color: var(--text-muted);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+/* Tab switcher */
+.tabs {
+  display: flex;
+  gap: 2px;
+  margin-left: 20px;
+}
+
+.tab {
+  padding: 6px 18px;
+  font-family: 'Source Code Pro', monospace;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  cursor: pointer;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  background: none;
+  transition: all 0.2s;
+}
+
+.tab:hover { color: var(--text-dim); border-color: var(--border); }
+
+.tab.active {
+  color: var(--gold);
+  border-color: var(--gold-dim);
+  background: var(--gold-bg);
+}
+
+.topbar-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.db-status {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.db-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border2);
+  flex-shrink: 0;
+}
+
+.db-dot.loaded { background: var(--green); }
+
+/* ── TAB PANELS ────────────────────────────────────────────────────────────── */
+.panel {
+  display: none;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.panel.active { display: flex; }
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   BUILDER PANEL
+══════════════════════════════════════════════════════════════════════════════ */
+#panelBuild {
+  overflow-y: auto;
+  padding: 40px 48px;
+  gap: 32px;
+}
+
+.build-grid {
+  display: grid;
+  grid-template-columns: 1fr 360px;
+  gap: 32px;
+  max-width: 1200px;
+  width: 100%;
+}
+
+/* Drop zone */
+.drop-zone {
+  border: 1px dashed var(--gold-dim);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 64px;
+  cursor: pointer;
+  transition: all 0.2s;
+  position: relative;
+  min-height: 280px;
+}
+
+.drop-zone:hover, .drop-zone.dragover {
+  border-color: var(--gold);
+  background: var(--surface2);
+  box-shadow: 0 0 60px rgba(201,168,76,0.06);
+}
+
+.drop-icon { font-size: 40px; margin-bottom: 20px; opacity: 0.4; }
+.drop-title { font-family: 'Playfair Display', serif; font-size: 20px; color: var(--gold); margin-bottom: 8px; }
+.drop-hint { font-size: 11px; color: var(--text-muted); letter-spacing: 0.1em; }
+.drop-input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+/* Progress */
+.progress-wrap { display: none; flex-direction: column; }
+.progress-wrap.active { display: flex; }
+
+.prog-header {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-bottom: none;
+  padding: 14px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.prog-title { color: var(--gold); font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; }
+.prog-pct { color: var(--text-dim); font-size: 11px; }
+
+.prog-bar-wrap {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-bottom: none;
+  padding: 14px 20px;
+}
+
+.prog-track { height: 2px; background: var(--border); overflow: hidden; }
+.prog-fill { height: 100%; background: var(--gold); width: 0%; transition: width 0.4s; }
+
+.log-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  flex: 1;
+}
+
+.log-bar {
+  background: var(--surface2);
+  border-bottom: 1px solid var(--border);
+  padding: 7px 16px;
+  font-size: 9px;
+  color: var(--text-muted);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.log-lines {
+  padding: 14px 18px;
+  max-height: 360px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.log-line {
+  display: flex;
+  gap: 12px;
+  font-size: 11px;
+  line-height: 1.6;
+  opacity: 0;
+  animation: fadeIn 0.2s forwards;
+}
+
+@keyframes fadeIn { to { opacity: 1; } }
+
+.log-ts { color: var(--text-muted); flex-shrink: 0; }
+.log-ok { color: var(--green); }
+.log-warn { color: var(--amber); }
+.log-err { color: var(--red); }
+.log-info { color: var(--text-dim); }
+
+/* Side cards */
+.side-stack { display: flex; flex-direction: column; gap: 16px; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.card-head {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.card-body { padding: 18px; }
+
+.name-label { font-size: 9px; color: var(--text-muted); letter-spacing: 0.15em; text-transform: uppercase; margin-bottom: 6px; }
+
+.name-input {
+  width: 100%;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 9px 12px;
+  font-family: 'Source Code Pro', monospace;
+  font-size: 12px;
+  outline: none;
+}
+
+.name-input:focus { border-color: var(--gold-dim); }
+
+.stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+.stat-item { display: flex; flex-direction: column; gap: 3px; }
+.stat-label { font-size: 9px; color: var(--text-muted); letter-spacing: 0.15em; text-transform: uppercase; }
+.stat-val { font-family: 'Playfair Display', serif; font-size: 22px; color: var(--gold); }
+.stat-val.sm { font-size: 15px; }
+
+.sec-rows { display: flex; flex-direction: column; gap: 7px; }
+
+.sec-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.sec-dot { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; }
+.sec-name { color: var(--text-dim); flex: 1; }
+.sec-track { flex: 2; height: 2px; background: var(--border); }
+.sec-fill { height: 100%; }
+.sec-count { color: var(--text-dim); font-size: 11px; }
+
+.btn-dl {
+  display: none;
+  width: 100%;
+  padding: 14px;
+  background: var(--gold);
+  color: var(--bg);
+  border: none;
+  cursor: pointer;
+  font-family: 'Source Code Pro', monospace;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  font-weight: 500;
+  transition: all 0.2s;
+  margin-top: 4px;
+}
+
+.btn-dl:hover { background: #debb60; }
+.btn-dl.show { display: block; }
+
+.btn-search {
+  display: none;
+  width: 100%;
+  padding: 14px;
+  background: none;
+  color: var(--gold);
+  border: 1px solid var(--gold-dim);
+  cursor: pointer;
+  font-family: 'Source Code Pro', monospace;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  transition: all 0.2s;
+  margin-top: 8px;
+}
+
+.btn-search:hover { background: var(--gold-bg); }
+.btn-search.show { display: block; }
+
+.instr { color: var(--text-dim); font-size: 11px; line-height: 1.8; }
+.instr strong { color: var(--gold); font-weight: 400; }
+
+.step-row { display: flex; gap: 12px; margin-bottom: 10px; align-items: flex-start; }
+.step-n {
+  width: 18px; height: 18px;
+  border: 1px solid var(--gold-dim);
+  color: var(--gold);
+  font-size: 9px;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0; margin-top: 1px;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   SEARCH PANEL
+══════════════════════════════════════════════════════════════════════════════ */
+#panelSearch {
+  overflow: hidden;
+}
+
+/* No-data state */
+#searchNoData {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 60px;
+}
+
+.nodata-title {
+  font-family: 'Playfair Display', serif;
+  font-size: 22px;
+  color: var(--text-muted);
+}
+
+.nodata-sub { font-size: 11px; color: var(--text-muted); letter-spacing: 0.1em; text-align: center; line-height: 1.8; }
+
+.btn-goto-build {
+  background: none;
+  border: 1px solid var(--gold-dim);
+  color: var(--gold);
+  padding: 10px 28px;
+  font-family: 'Source Code Pro', monospace;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-goto-build:hover { background: var(--gold-bg); }
+
+/* Search UI */
+#searchUI { display: none; flex-direction: column; flex: 1; min-height: 0; }
+#searchUI.active { display: flex; }
+
+/* Filter bar */
+.filter-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+  background: var(--bg);
+}
+
+.fg { display: flex; flex-direction: column; gap: 3px; }
+
+.fl {
+  font-size: 9px;
+  color: var(--text-muted);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+.fi {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 7px 11px;
+  font-family: 'Source Code Pro', monospace;
+  font-size: 12px;
+  outline: none;
+  transition: border-color 0.2s;
+  min-width: 0;
+}
+
+.fi:focus { border-color: var(--gold-dim); }
+.fi.w240 { width: 220px; }
+.fi.w130 { width: 130px; }
+.fi.w80 { width: 76px; }
+
+select.fi {
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%237a6e5e'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  padding-right: 26px;
+}
+
+.fsep { width: 1px; height: 30px; background: var(--border); flex-shrink: 0; align-self: flex-end; margin-bottom: 1px; }
+
+.btn-clr {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  padding: 7px 14px;
+  font-family: 'Source Code Pro', monospace;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.2s;
+  align-self: flex-end;
+}
+
+.btn-clr:hover { border-color: var(--border2); color: var(--text-dim); }
+
+/* Vintage banner */
+#vtBanner {
+  display: none;
+  flex-shrink: 0;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 24px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.vtlabel {
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--gold-dim);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+#vtYears { display: flex; gap: 5px; flex-wrap: wrap; }
+
+.vtag {
+  font-size: 11px;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 1px 5px;
+  transition: color 0.15s;
+  font-family: 'Source Code Pro', monospace;
+}
+
+.vtag:hover { color: var(--gold); }
+
+.vtag.hit {
+  color: var(--gold);
+  background: rgba(201,168,76,0.1);
+  border: 1px solid rgba(201,168,76,0.18);
+  border-radius: 2px;
+}
+
+/* Results bar */
+.results-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 24px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.rcount { color: var(--gold); font-weight: 500; }
+
+.active-tags { display: flex; gap: 5px; flex-wrap: wrap; }
+
+.atag {
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  padding: 1px 7px;
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+.btn-bidlist {
+  margin-left: auto;
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  padding: 4px 12px;
+  font-family: 'Source Code Pro', monospace;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+
+.btn-bidlist:hover, .btn-bidlist.on { border-color: var(--gold-dim); color: var(--gold); }
+.btn-bidlist.on { background: var(--gold-bg); }
+
+/* Bid list bar */
+#bidBar {
+  display: none;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 24px;
+  background: var(--surface2);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+#searchUI.bids #bidBar { display: flex; }
+#bidView { display: none; flex: 1; overflow-y: auto; }
+#searchUI.bids #bidView { display: block; }
+#searchUI.bids #tableWrap, #searchUI.bids #sumWrap, #searchUI.bids .filter-bar, #searchUI.bids #vtBanner { display: none !important; }
+.bv-sub { padding: 14px 24px 4px; font-size: 10px; color: var(--text-muted); letter-spacing: .1em; text-transform: uppercase; }
+.bv-empty { padding: 60px 24px; text-align: center; color: var(--text-muted); font-size: 13px; line-height: 1.8; }
+.bv-head td { background: rgba(201,168,76,0.08); border-top: 1px solid var(--gold-dim); color: var(--gold); font-size: 13px; padding: 8px 14px; }
+.bv-head span { color: var(--text-muted); font-size: 11px; }
+.rtable tr.child td.td-lot { padding-left: 26px; }
+.btn-rm { background: none; border: 1px solid var(--border); color: var(--text-muted); width: 24px; height: 24px; cursor: pointer; }
+.btn-rm:hover { color: #d66; border-color: #d66; }
+.nudge { animation: nudge 1.2s ease-in-out infinite; border-color: var(--gold) !important; color: var(--gold) !important; }
+@keyframes nudge { 0%,100% { box-shadow: 0 0 0 0 rgba(201,168,76,0.0); } 50% { box-shadow: 0 0 0 6px rgba(201,168,76,0.35); } }
+.td-note { font-size: 10px; color: var(--text-muted); margin-top: 3px; }
+.gchk { font-size: 11px; color: var(--text-dim); display: flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; }
+.rtable tr.grp { cursor: pointer; }
+.rtable tr.grp td { background: rgba(201,168,76,0.07); border-top: 1px solid var(--gold-dim); }
+.rtable tr.grp:hover td { background: rgba(201,168,76,0.12); }
+.rtable tr.grp .td-lot { color: var(--gold); font-weight: 600; }
+.rtable tr.child td { background: rgba(255,255,255,0.015); }
+.gcar { display: inline-block; width: 12px; }
+.btn-sel-grp { width: 24px; height: 24px; border: 1px solid var(--gold-dim); background: transparent; color: var(--gold); cursor: pointer; font-size: 14px; }
+.btn-sel-grp:hover { border-color: var(--gold); }
+.btn-sel-grp.on { background: var(--gold); color: var(--bg); }
+.gchk2 { font-size: 11px; color: var(--text-dim); display: flex; gap: 6px; align-items: center; cursor: pointer; }
+#printSheet { display: none; }
+@media print {
+  body.printbids > *:not(#printSheet) { display: none !important; }
+  body.printbids, body.printbids html { background: #fff !important; height: auto !important; overflow: visible !important; }
+  html:has(body.printbids) { height: auto !important; overflow: visible !important; }
+  body.printbids #printSheet { display: block !important; }
+}
+
+.bid-label {
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+#lotField {
+  flex: 1;
+  min-width: 180px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--gold);
+  padding: 7px 11px;
+  font-family: 'Source Code Pro', monospace;
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  outline: none;
+}
+
+#lotField:focus { border-color: var(--gold-dim); }
+
+.btn-bid {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  padding: 7px 13px;
+  font-family: 'Source Code Pro', monospace;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+
+.btn-bid:hover { border-color: var(--gold-dim); color: var(--gold); }
+.btn-bid.primary { border-color: var(--gold-dim); color: var(--gold); }
+.btn-bid.primary:hover { background: var(--gold); color: var(--bg); }
+.btn-bid.danger:hover { border-color: var(--red); color: var(--red); }
+.bid-selcount { font-size: 11px; color: var(--text-muted); flex-shrink: 0; }
+
+@keyframes flashCopy {
+  0% { background: var(--gold); color: var(--bg); border-color: var(--gold); }
+  100% { background: none; color: var(--gold); border-color: var(--gold-dim); }
+}
+.flash { animation: flashCopy 0.5s ease; }
+
+/* Results table */
+#tableWrap {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: auto;
+}
+
+.rtable { width: 100%; border-collapse: collapse; }
+
+.rtable th {
+  background: var(--surface2);
+  border-bottom: 2px solid var(--border2);
+  padding: 9px 14px;
+  text-align: left;
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  position: sticky;
+  top: 0;
+  z-index: 4;
+}
+
+.rtable th:hover { color: var(--text-dim); }
+.rtable th.sorted { color: var(--gold); }
+.rtable th:first-child { cursor: default; }
+
+.rtable td {
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.rtable tr:hover td { background: var(--surface); }
+.rtable tr.sel td { background: rgba(201,168,76,0.05); }
+
+.td-sel { width: 34px; padding: 8px 6px 8px 14px !important; }
+
+.btn-sel-row {
+  width: 22px; height: 22px;
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.15s;
+  padding: 0;
+  font-family: 'Source Code Pro', monospace;
+  line-height: 1;
+}
+
+.btn-sel-row:hover { border-color: var(--gold-dim); color: var(--gold); }
+.btn-sel-row.on { background: var(--gold); border-color: var(--gold); color: var(--bg); }
+
+.td-lot { color: var(--text-muted); font-size: 12px; white-space: nowrap; width: 55px; }
+.td-name { min-width: 240px; max-width: 360px; }
+.wine-name { font-family: 'Playfair Display', serif; font-size: 14px; color: var(--text); line-height: 1.35; }
+.wine-reg { font-family: 'Source Code Pro', monospace; font-size: 10px; color: var(--text-dim); margin-top: 3px; }
+.td-vint { color: var(--text-dim); font-size: 12px; white-space: nowrap; width: 58px; }
+.td-sec { width: 140px; }
+.td-geo { font-size: 11px; color: var(--text-dim); width: 145px; }
+.td-qty { color: var(--text-dim); font-size: 12px; width: 36px; text-align: center; }
+.td-fmt { color: var(--text-dim); font-size: 11px; width: 78px; }
+.td-cond { color: var(--text-muted); font-size: 10px; max-width: 110px; letter-spacing: 0.04em; }
+.td-price { text-align: right; white-space: nowrap; width: 78px; }
+.price-val { font-family: 'Playfair Display', serif; font-size: 15px; color: var(--gold); }
+
+.sec-pill {
+  display: inline-block;
+  padding: 2px 7px;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border: 1px solid;
+  white-space: nowrap;
+}
+
+.s-au  { color:#4caf72;border-color:#4caf7235; }
+.s-fbo { color:#c94c4c;border-color:#c94c4c35; }
+.s-fbu { color:#9b4cc9;border-color:#9b4cc935; }
+.s-fch { color:#c9c44c;border-color:#c9c44c35; }
+.s-fde { color:#4cc9b8;border-color:#4cc9b835; }
+.s-frh { color:#c9894c;border-color:#c9894c35; }
+.s-fot { color:#c94c8a;border-color:#c94c8a35; }
+.s-ge  { color:#4c8ac9;border-color:#4c8ac935; }
+.s-it  { color:#c97a4c;border-color:#c97a4c35; }
+.s-sp  { color:#c94c4c;border-color:#c94c4c35; }
+.s-us  { color:#4c9bc9;border-color:#4c9bc935; }
+.s-fo  { color:#8ac94c;border-color:#8ac94c35; }
+.s-ot  { color:#6e6e6e;border-color:#6e6e6e35; }
+
+mark { background: rgba(201,168,76,0.18); color: var(--gold); border-radius: 1px; }
+
+.no-results {
+  padding: 80px;
+  text-align: center;
+  color: var(--text-muted);
+  font-family: 'Playfair Display', serif;
+  font-size: 18px;
+}
+.topbar-right{display:flex;align-items:center;gap:12px}
+.topbar-right .btn-clr{margin:0}
+#helpPanel ol{padding-left:18px;font-size:11px}#helpPanel li{margin-bottom:8px}
+#helpPanel{visibility:hidden}#helpPanel.on{visibility:visible}
+#bmLink,#bmLink2{display:inline-block;border:1px solid var(--gold);color:var(--gold);padding:6px 16px;text-decoration:none;cursor:grab;margin-right:10px}
+/* ── HELP PANEL ──────────────────────────────────────────────────────────── */
+#helpOverlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.5);
+  z-index: 50;
+  backdrop-filter: blur(2px);
+}
+
+#helpOverlay.on { display: block; }
+
+#helpPanel {
+  position: fixed;
+  top: 0;
+  right: -520px;
+  width: 500px;
+  height: 100%;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  z-index: 51;
+  display: flex;
+  flex-direction: column;
+  transition: right 0.3s cubic-bezier(0.4,0,0.2,1);
+  overflow: hidden;
+}
+
+#helpPanel.on { right: 0; }
+
+.help-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--border);
+  gap: 16px;
+}
+
+.help-title {
+  font-family: 'Playfair Display', serif;
+  font-size: 18px;
+  color: var(--gold);
+  flex: 1;
+}
+
+.help-close {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  width: 28px;
+  height: 28px;
+  cursor: pointer;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+
+.help-close:hover { border-color: var(--border2); color: var(--text); }
+
+.help-tabs {
+  flex-shrink: 0;
+  display: flex;
+  border-bottom: 1px solid var(--border);
+}
+
+.help-tab {
+  flex: 1;
+  padding: 10px;
+  font-family: 'Source Code Pro', monospace;
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  border-bottom: 2px solid transparent;
+  transition: all 0.2s;
+}
+
+.help-tab:hover { color: var(--text-dim); }
+.help-tab.on { color: var(--gold); border-bottom-color: var(--gold); }
+
+.help-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 28px 28px 40px;
+}
+
+.help-section {
+  display: none;
+}
+
+.help-section.on { display: block; }
+
+.hs-title {
+  font-family: 'Playfair Display', serif;
+  font-size: 15px;
+  color: var(--text);
+  margin: 24px 0 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.hs-title:first-child { margin-top: 0; }
+
+.hs-p {
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.85;
+  margin-bottom: 12px;
+}
+
+.hs-p strong { color: var(--gold); font-weight: 400; }
+.hs-p code {
+  color: var(--gold);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  padding: 1px 6px;
+  font-size: 11px;
+  font-family: 'Source Code Pro', monospace;
+}
+
+.hs-kv {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 0;
+  margin-bottom: 14px;
+  border: 1px solid var(--border);
+}
+
+.hs-kv-row {
+  display: contents;
+}
+
+.hs-kv-row:not(:last-child) > div {
+  border-bottom: 1px solid var(--border);
+}
+
+.hs-k {
+  padding: 8px 12px;
+  background: var(--surface2);
+  color: var(--gold);
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  border-right: 1px solid var(--border);
+}
+
+.hs-v {
+  padding: 8px 12px;
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.hs-tip {
+  display: flex;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.hs-tip:last-child { border-bottom: none; }
+
+.hs-tip-bullet { color: var(--gold-dim); flex-shrink: 0; font-size: 14px; margin-top: 1px; }
+.hs-tip-text { color: var(--text-dim); font-size: 12px; line-height: 1.75; }
+.hs-tip-text strong { color: var(--gold); font-weight: 400; }
+.hs-tip-text code {
+  color: var(--gold);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  padding: 1px 5px;
+  font-size: 10px;
+  font-family: 'Source Code Pro', monospace;
+}
+
+.hs-step {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 16px;
+  align-items: flex-start;
+}
+
+.hs-step-n {
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--gold-dim);
+  color: var(--gold);
+  font-size: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+  font-family: 'Playfair Display', serif;
+}
+
+.hs-step-body { flex: 1; }
+.hs-step-title { color: var(--text); font-size: 12px; margin-bottom: 4px; }
+.hs-step-desc { color: var(--text-dim); font-size: 11px; line-height: 1.75; }
+.hs-step-desc strong { color: var(--gold); font-weight: 400; }
+.hs-step-desc code {
+  color: var(--gold);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  padding: 1px 5px;
+  font-size: 10px;
+  font-family: 'Source Code Pro', monospace;
+}
+
+.hs-pill {
+  display: inline-block;
+  padding: 1px 8px;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border: 1px solid var(--gold-dim);
+  color: var(--gold);
+  margin-right: 4px;
+  margin-bottom: 4px;
+}
+
+.hs-note {
+  background: var(--surface2);
+  border-left: 2px solid var(--gold-dim);
+  padding: 10px 14px;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.7;
+  margin: 12px 0;
+}
+
+.hs-note strong { color: var(--text-dim); font-weight: 400; }
+
+/* ── SUMMARY ─────────────────────────────────────────────────────────────── */
+.btn-bidlist ~ .btn-bidlist { margin-left: 0; }
+#sumWrap { display: none; flex: 1; min-height: 0; flex-direction: column; }
+#searchUI.summary #sumWrap { display: flex; }
+#searchUI.summary #tableWrap { display: none; }
+.sum-bar { flex-shrink: 0; display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding: 9px 24px; border-bottom: 1px solid var(--border); font-size: 11px; color: var(--text-dim); }
+.sum-bar label { cursor: pointer; display: flex; gap: 6px; align-items: center; }
+.sum-scroll { flex: 1; overflow: auto; }
+#sumWrap .rtable th { cursor: pointer; }
+#sumWrap .rtable .num { text-align: right; white-space: nowrap; }
+#sumBody tr { cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="shell">
+
+  <!-- TOP BAR -->
+  <div id="topBar">
+    <div>
+      <div class="logo">Merchants of Wine</div>
+    </div>
+    <div class="logo-sub">Auction Search</div>
+    <div class="topbar-right">
+      <button class="btn-clr" onclick="document.getElementById('monthInput').click()">Load month</button>
+      <button class="btn-clr" id="btnRemoveMonth" style="display:none" onclick="removeMonth()" title="Remove the loaded month and its bid list from this browser">Remove month</button>
+      <button class="btn-clr" onclick="toggleHelp()">? Help</button>
+      <button class="btn-clr" onclick="toggleSetup()">Setup</button>
+      <form id="signOut" method="post" action="/logout" style="display:none;margin:0"><button class="btn-clr">Sign out</button></form>
+      <input type="file" id="monthInput" accept=".mwdata,.json" style="display:none">
+      <div class="db-status">
+        <div class="db-dot" id="dbDot"></div>
+        <span id="dbStatusText">No catalogue loaded</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ SEARCH PANEL ══ -->
+  <div class="panel active" id="panelSearch">
+
+    <div id="searchNoData"><div class="nodata-title">Loading catalogue…</div></div>
+
+    <!-- Search UI (hidden until data loaded) -->
+    <div id="searchUI">
+
+      <div class="filter-bar">
+        <div class="fg">
+          <div class="fl">Search</div>
+          <input type="text" class="fi w240" id="fQ" placeholder="Producer, wine, region…" oninput="applyFilters()">
+        </div>
+        <div class="fsep"></div>
+        <div class="fg">
+          <div class="fl">Section</div>
+          <select class="fi w130" id="fSec" onchange="onSecChange()">
+            <option value="">All sections</option>
+          </select>
+        </div>
+        <div class="fg">
+          <div class="fl">Region</div>
+          <select class="fi w130" id="fReg" onchange="applyFilters()">
+            <option value="">All regions</option>
+          </select>
+        </div>
+        <div class="fsep"></div>
+        <div class="fg">
+          <div class="fl">Vintage from</div>
+          <input type="number" class="fi w80" id="fVf" placeholder="1970" oninput="applyFilters()">
+        </div>
+        <div class="fg">
+          <div class="fl">to</div>
+          <input type="number" class="fi w80" id="fVt" placeholder="2024" oninput="applyFilters()">
+        </div>
+        <div class="fsep"></div>
+        <div class="fg">
+          <div class="fl">Price min $</div>
+          <input type="number" class="fi w80" id="fPmin" placeholder="0" oninput="applyFilters()">
+        </div>
+        <div class="fg">
+          <div class="fl">max $</div>
+          <input type="number" class="fi w80" id="fPmax" placeholder="9999" oninput="applyFilters()">
+        </div>
+        <div class="fsep"></div>
+        <div class="fg">
+          <div class="fl">Format</div>
+          <select class="fi w130" id="fFmt" onchange="applyFilters()">
+            <option value="">All formats</option>
+          </select>
+        </div>
+        <button class="btn-clr" onclick="clearFilters()">Clear</button>
+      </div>
+
+      <!-- Vintage banner -->
+      <div id="vtBanner">
+        <div class="vtlabel" id="vtLabel"></div>
+        <div id="vtYears"></div>
+      </div>
+
+      <!-- Results bar -->
+      <div class="results-bar">
+        <span>Showing</span>
+        <span class="rcount" id="rCount">—</span>
+        <span>lots</span>
+        <div class="active-tags" id="aTags"></div>
+        <label class="gchk"><input type="checkbox" id="fGroup" checked onchange="applyFilters()"> Group repeated wines</label>
+        <button class="btn-bidlist" id="btnSummary" onclick="toggleSummary()">Σ Summary</button>
+        <button class="btn-bidlist" id="btnBidList" onclick="toggleBidBar()">☰ Bid List</button>
+      </div>
+
+      <!-- Bid list bar -->
+      <div id="bidBar">
+        <div class="bid-label">Bid list</div>
+        <input type="text" id="lotField" placeholder="Lot numbers — or type directly…" oninput="onLotInput()">
+        <label class="gchk2"><input type="checkbox" id="bidGroup" checked onchange="bidGrouped=this.checked;renderBids()"> Group same wine</label>
+        <button class="btn-bid primary" onclick="printBids()">🖨 Print</button>
+        <button class="btn-bid" onclick="csvBids()">⇩ CSV</button>
+        <button class="btn-bid danger" onclick="clearBids()">✕ Clear all</button>
+        <div class="bid-selcount" id="bidCount"></div>
+      </div>
+      <div id="bidView"></div>
+
+      <!-- Summary: wines with more than one lot, all vintages together -->
+      <div id="sumWrap">
+        <div class="sum-bar">
+          <span id="sumInfo"></span>
+          <label><input type="checkbox" id="sumCombine" onchange="renderSummary()"> Combine bottle sizes</label>
+          <span>Click a wine to see its lots</span>
+        </div>
+        <div class="sum-scroll">
+          <table class="rtable">
+            <thead><tr><th class="" data-k="name" onclick="sortSum('name')">Wine</th><th class="" data-k="format" onclick="sortSum('format')">Size</th><th class="num" data-k="lots" onclick="sortSum('lots')">Lots</th><th class="num" data-k="bottles" onclick="sortSum('bottles')">Bottles</th><th class="" data-k="v1" onclick="sortSum('v1')">Vintages</th><th class="num" data-k="avg" onclick="sortSum('avg')">Avg ask / bottle</th><th class="num" data-k="lo" onclick="sortSum('lo')">Lowest</th><th class="num" data-k="hi" onclick="sortSum('hi')">Highest</th></tr></thead>
+            <tbody id="sumBody"></tbody>
+          </table>
+          <div class="no-results" id="sumNone" style="display:none">No wine has more than one lot with these filters</div>
+        </div>
+      </div>
+
+      <!-- Table -->
+      <div id="tableWrap">
+        <table class="rtable">
+          <thead>
+            <tr>
+              <th style="cursor:default;width:34px"></th>
+              <th onclick="sortBy('lot')">Lot #</th>
+              <th onclick="sortBy('name')">Wine</th>
+              <th onclick="sortBy('vintage')">Vintage</th>
+              <th onclick="sortBy('section')">Section</th>
+              <th onclick="sortBy('geo_region')">Region</th>
+              <th onclick="sortBy('qty')">Qty</th>
+              <th onclick="sortBy('format')">Format</th>
+              <th>Cond.</th>
+              <th onclick="sortBy('price_num')">Est. Price</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+        <div class="no-results" id="noResults" style="display:none">No lots match your filters</div>
+      </div>
+
+    </div><!-- /searchUI -->
+  </div><!-- /panelSearch -->
+
+</div><!-- /shell -->
+<!-- ── HELP OVERLAY ── -->
+<div id="helpOverlay" onclick="toggleHelp()"></div>
+<div id="helpPanel">
+  <div class="help-head">
+    <div class="help-title">How to use this tool</div>
+    <div class="hs-p" style="opacity:.6;margin:0 0 6px">Version 2026-12-07 mw-v20</div>
+    <button class="help-close" onclick="toggleHelp()">✕</button>
+  </div>
+  <div class="help-tabs">
+    <button class="help-tab on" onclick="showHelpTab('overview')">Overview</button>
+    <button class="help-tab" onclick="showHelpTab('search')">Search</button>
+    <button class="help-tab" onclick="showHelpTab('bidding')">Bidding</button>
+    <button class="help-tab" onclick="showHelpTab('build')">New month</button>
+  </div>
+  <div class="help-body">
+
+    <div class="help-section on" id="ht-overview"><div class="hs-p">Search, filter and browse the Merchants of Wine auction catalogue, and build a bid list to take to the auction site.</div><div class="hs-title">Getting started</div><div class="hs-step"><div class="hs-step-n">1</div><div class="hs-step-body"><div class="hs-step-title">Search the catalogue</div><div class="hs-step-desc">The latest loaded month opens automatically. Use the filters across the top.</div></div></div><div class="hs-step"><div class="hs-step-n">2</div><div class="hs-step-body"><div class="hs-step-title">Build your bid list</div><div class="hs-step-desc">Click <code>+</code> on any wine, then press <strong>Bid List</strong>. Print your bid list, or create a CSV file, and use it when you set up your watch list or place your bids on MW's site.</div></div></div><div class="hs-step"><div class="hs-step-n">3</div><div class="hs-step-body"><div class="hs-step-title">Each new month</div><div class="hs-step-desc">Capture it from MW's site and load the file. See the <strong>New month</strong> tab.</div></div></div><div class="hs-title">Sections</div><div class="hs-p">Sections are MW's own categories, such as Australian Wines, Bordeaux, Red Burgundy, White Burgundy, Champagne and Italian.</div><div class="hs-note">Searching works from the data held in this page and your browser. Only the fonts are fetched online.</div></div>
+<!-- SEARCH -->
+    <div class="help-section" id="ht-search"><div class="hs-title">Grouped wines</div><div class="hs-p">With <strong>Group repeated wines</strong> ticked (the default), lots of the same wine and size, in any vintage, show as one gold row giving the number of lots, vintages, bottles and the average estimate. Click the row to open the individual lots, and click again to close. The <code>+</code> on a gold row adds or removes all of its lots. Untick the box to see every lot on its own line.</div>
+      <div class="hs-title">Search box</div>
+      <div class="hs-p">Free text search across the wine name and region. Type a producer, grape, vineyard or any keyword. Results update as you type. Matching words are <strong>highlighted in gold</strong>.</div>
+      <div class="hs-note">Try: <code>Penfolds</code> · <code>Shiraz 2010</code> · <code>Cru Classe</code> · <code>Chardonnay</code> · <code>Grange</code></div>
+
+      <div class="hs-title">Section filter</div>
+      <div class="hs-p">Narrows to a broad wine category. When you pick a section, the <strong>Region dropdown automatically updates</strong> to show only regions within that section — so you won't see Barossa Valley when browsing Burgundy.</div>
+
+      <div class="hs-title">Region filter</div>
+      <div class="hs-p">Regions come from the catalogue — from Barossa Valley and Margaret River to Pauillac, Vosne-Romanée and Napa Valley. Selecting a region also updates the <strong>Famous Vintages</strong> banner.</div>
+
+      <div class="hs-title">Famous Vintages banner</div>
+      <div class="hs-p">When a Section or Region is selected, a strip of historically great years appears below the filters. Years shown in <strong>gold</strong> have actual lots available in the current filtered results. Click any year to instantly filter to that vintage.</div>
+      <div class="hs-note">The vintage list changes depending on whether you've selected a section or a specific region — regional vintages (e.g. Great Barossa) are more specific than section-level ones (e.g. Great Australian).</div>
+
+      <div class="hs-title">Vintage range</div>
+      <div class="hs-p">Filter by year. Leave one end blank for an open range — e.g. <code>From: 1990</code> with no upper limit finds everything 1990 onwards. NV (non-vintage) lots are excluded when any vintage filter is active.</div>
+
+      <div class="hs-title">Price filter</div>
+      <div class="hs-p">Filters by MW's estimate per bottle or unit. These are <strong>guide prices</strong> — actual hammer prices at auction will vary. Enter a min, max, or both.</div>
+
+      <div class="hs-title">Format filter</div><div class="hs-p">Lists every bottle size in the loaded month, smallest first.</div><div class="hs-title">Condition codes</div><div class="hs-p">The Cond. column shows MW's codes for condition and storage. <code>*2</code> after a code means two bottles.</div><div class="hs-kv"><div class="hs-kv-row"><div class="hs-k">CC</div><div class="hs-v">Controlled Cellar</div></div><div class="hs-kv-row"><div class="hs-k">PSF</div><div class="hs-v">Professional Storage Facility</div></div><div class="hs-kv-row"><div class="hs-k">ST</div><div class="hs-v">Stelvin Capsule</div></div><div class="hs-kv-row"><div class="hs-k">TPB</div><div class="hs-v">Timber Presentation Box</div></div><div class="hs-kv-row"><div class="hs-k">UC</div><div class="hs-v">Underground Cellar</div></div><div class="hs-kv-row"><div class="hs-k">-2cm</div><div class="hs-v">-2cm</div></div><div class="hs-kv-row"><div class="hs-k">-3cm</div><div class="hs-v">-3cm</div></div><div class="hs-kv-row"><div class="hs-k">-5cm</div><div class="hs-v">-5cm</div></div><div class="hs-kv-row"><div class="hs-k">BDL</div><div class="hs-v">Badly Damaged Label</div></div><div class="hs-kv-row"><div class="hs-k">BN</div><div class="hs-v">Base Neck</div></div><div class="hs-kv-row"><div class="hs-k">CB</div><div class="hs-v">Cliniced Bottle</div></div><div class="hs-kv-row"><div class="hs-k">DBL</div><div class="hs-v">Damaged Back Label</div></div><div class="hs-kv-row"><div class="hs-k">DC</div><div class="hs-v">Damaged Capsule</div></div><div class="hs-kv-row"><div class="hs-k">DL</div><div class="hs-v">Damaged Label</div></div><div class="hs-kv-row"><div class="hs-k">EL</div><div class="hs-v">Export Label</div></div><div class="hs-kv-row"><div class="hs-k">HS</div><div class="hs-v">High Shoulder</div></div><div class="hs-kv-row"><div class="hs-k">LC</div><div class="hs-v">Leaky Cork</div></div><div class="hs-kv-row"><div class="hs-k">LS</div><div class="hs-v">Low Shoulder</div></div><div class="hs-kv-row"><div class="hs-k">MC</div><div class="hs-v">Missing Capsule</div></div><div class="hs-kv-row"><div class="hs-k">MLD</div><div class="hs-v">Minor Label Damage</div></div><div class="hs-kv-row"><div class="hs-k">MS</div><div class="hs-v">Mid Shoulder</div></div><div class="hs-kv-row"><div class="hs-k">MSL</div><div class="hs-v">Missing Label</div></div><div class="hs-kv-row"><div class="hs-k">RC</div><div class="hs-v">Raised Cork</div></div><div class="hs-kv-row"><div class="hs-k">SC</div><div class="hs-v">Sunken Cork</div></div><div class="hs-kv-row"><div class="hs-k">SCC</div><div class="hs-v">Scuffed Capsule</div></div><div class="hs-kv-row"><div class="hs-k">SDC</div><div class="hs-v">Slightly Damaged Capsule</div></div><div class="hs-kv-row"><div class="hs-k">SRC</div><div class="hs-v">Slightly Raised Cork</div></div><div class="hs-kv-row"><div class="hs-k">SSC</div><div class="hs-v">Slightly Sunken Cork</div></div><div class="hs-kv-row"><div class="hs-k">VHS</div><div class="hs-v">Very High Shoulder</div></div><div class="hs-kv-row"><div class="hs-k">VTS</div><div class="hs-v">Very Top of Shoulder</div></div></div><div class="hs-title">Sorting</div>
+      <div class="hs-p">Click any column header to sort by that column. Click again to reverse. Default order is by lot number.</div>
+
+      <div class="hs-title">Summary page</div>
+      <div class="hs-p">Click <strong>Σ Summary</strong> to list every wine with more than one lot, counting all vintages together. The average is the asking price per bottle, weighted by the number of bottles. The filters apply here too. Bottle sizes are separate rows unless you tick <strong>Combine bottle sizes</strong>. Click a wine to see its lots, then <strong>Clear</strong> to remove that selection.</div>
+
+      <div class="hs-title">Results cap</div>
+      <div class="hs-p">Up to 500 results are shown at once for performance. If you see <code>500 of 3,241</code> in the results bar, add more filters to narrow down.</div>
+    </div>
+
+    <div class="help-section" id="ht-bidding"><div class="hs-title">Building your bid list</div><div class="hs-step"><div class="hs-step-n">1</div><div class="hs-step-body"><div class="hs-step-title">Select wines</div><div class="hs-step-desc">Click <code>+</code> on the left of a row. The <strong>Bid List</strong> button shows how many lots you have chosen.</div></div></div><div class="hs-step"><div class="hs-step-n">2</div><div class="hs-step-body"><div class="hs-step-title">Review or edit</div><div class="hs-step-desc">Press <strong>Bid List</strong> to see only your chosen lots, in lot-number order, in place of the wines. Lots of the same wine and size (any vintage) are grouped under one heading when <strong>Group same wine</strong> is ticked. Use <strong>✕</strong> to remove a lot, or press <strong>Back to wines</strong> to carry on searching. You can also type or paste lot numbers in the box.</div></div></div><div class="hs-step"><div class="hs-step-n">3</div><div class="hs-step-body"><div class="hs-step-title">Copy</div><div class="hs-step-desc">Press <strong>Print</strong> to print your bid list, with a column to write your maximum bid, or <strong>CSV</strong> to create a file for Excel to use when you set up your watch list or bids.</div></div></div><div class="hs-note"><strong>Tip:</strong> selections stay while you change filters.</div><div class="hs-title">On the MW website</div><div class="hs-step"><div class="hs-step-n">1</div><div class="hs-step-body"><div class="hs-step-title">Open Auction Search</div><div class="hs-step-desc">Go to <strong>www.mwwineauctions.com</strong> and log in.</div></div></div><div class="hs-step"><div class="hs-step-n">2</div><div class="hs-step-body"><div class="hs-step-title">Show your lots</div><div class="hs-step-desc">Work down your printed bid list, or the CSV, to find each lot.</div></div></div><div class="hs-step"><div class="hs-step-n">3</div><div class="hs-step-body"><div class="hs-step-title">Bid</div><div class="hs-step-desc">Place your bids on the lots shown.</div></div></div><div class="hs-title">Notes</div><div class="hs-tip"><div class="hs-tip-bullet">—</div><div class="hs-tip-text">Prices here are <strong>estimates per bottle or unit</strong>. Multiply by quantity for the lot.</div></div><div class="hs-tip"><div class="hs-tip-bullet">—</div><div class="hs-tip-text">Current bids are not shown here. A buyer's premium may apply; see MW's buying terms.</div></div></div><div class="help-section" id="ht-build"><div class="hs-title">Set up once</div><div class="hs-p">
+    <ol>
+      <li>Show your browser's bookmarks bar (Shift+Cmd+B in Safari or Chrome).</li>
+      <li>Drag this onto the bar: <a id="bmLink" href="#" onclick="event.preventDefault()">MW Capture</a></li>
+      <li>Bookmark version: <strong>5</strong>. If a later version of this page asks you to replace it, delete the old one first and drag the new one.</li>
+      <li>If dragging doesn't work, bookmark any page, edit that bookmark, name it MW Capture and paste this in as its address: <button class="btn-clr" id="bmCopy" onclick="copyBookmark()">Copy code</button></li>
+    </ol>
+    </div><div class="hs-title">Each new month</div><div class="hs-p">
+    <ol>
+      <li>Check that the <strong>MW Capture</strong> bookmark is on your bookmarks bar (Shift+Cmd+B shows the bar in Safari or Chrome). If it isn't, drag this onto the bar: <a id="bmLink2" href="#" onclick="event.preventDefault()">MW Capture</a></li>
+      <li>Open <a href="https://www.mwwineauctions.com" target="_blank" rel="noopener" style="color:var(--gold)">www.mwwineauctions.com ↗</a> and choose <strong>Auction Search</strong>, then pick the auction. The address in the browser bar should now include <code>/auction/</code> and a number; if it doesn't, the capture can fail. Don't use the Downloads link.</li>
+      <li>Click <strong>MW Capture</strong> and keep the tab open until it says finished (about a minute).</li>
+      <li>Come back here, press <strong>Load month</strong> and pick the .mwdata file in Downloads, or drag the file onto this page.</li>
+    </ol>
+    <p>The loaded month is remembered in this browser. Each month keeps its own bid list.</p></div></div>
+  </div>
+</div>
+
+<div id="printSheet"></div>
+<script>
+'use strict';
+const CATALOGUE = 'December 2026 auction';
+const DATA_B64 = '';  // hosted version: no catalogue is built in; each user loads their own
+let allLots = [];
+
+const BUILT_IN = "";
+const BOOKMARK = "javascript:(async%20()%20%3D%3E%20%7B%0A%20%20const%20API%20%3D%20'https%3A%2F%2Fpublic-api.mwwineauctions.com'%3B%0A%20%20if%20(!%2F(%5E%7C%5C.)mwwineauctions%5C.com%24%2F.test(location.hostname))%20%7B%0A%20%20%20%20alert('Open%20www.mwwineauctions.com%20first%2C%20then%20click%20MW%20Capture.')%3B%0A%20%20%20%20return%3B%0A%20%20%7D%0A%20%20if%20(window.__mwBusy)%20return%3B%0A%20%20window.__mwBusy%20%3D%20true%3B%0A%0A%20%20const%20box%20%3D%20document.createElement('div')%3B%0A%20%20box.style.cssText%20%3D%20'position%3Afixed%3Bz-index%3A2147483647%3Bright%3A20px%3Bbottom%3A20px%3Bmax-width%3A340px%3Bpadding%3A16px%2020px%3B'%20%2B%0A%20%20%20%20'background%3A%23111%3Bcolor%3A%23f0d9a0%3Bfont%3A15px%2F1.5%20sans-serif%3Bborder%3A2px%20solid%20%23c9a24c%3Bcursor%3Apointer'%3B%0A%20%20document.body.appendChild(box)%3B%0A%20%20const%20say%20%3D%20t%20%3D%3E%20%7B%20box.textContent%20%3D%20t%3B%20%7D%3B%0A%20%20const%20sleep%20%3D%20ms%20%3D%3E%20new%20Promise(r%20%3D%3E%20setTimeout(r%2C%20ms))%3B%0A%20%20const%20get%20%3D%20async%20path%20%3D%3E%20%7B%0A%20%20%20%20const%20r%20%3D%20await%20fetch(API%20%2B%20path)%3B%0A%20%20%20%20if%20(!r.ok)%20throw%20new%20Error(path%20%2B%20'%20returned%20'%20%2B%20r.status)%3B%0A%20%20%20%20return%20r.json()%3B%0A%20%20%7D%3B%0A%20%20const%20clean%20%3D%20s%20%3D%3E%20(typeof%20s%20%3D%3D%3D%20'string'%20%3F%20s.trim()%20%3A%20'')%3B%0A%0A%20%20let%20id%3B%0A%20%20try%20%7B%0A%20%20%20%20say('MW%20Capture%3A%20finding%20the%20auction%E2%80%A6')%3B%0A%20%20%20%20%2F%2F%20The%20auction%20shown%20in%20the%20address%20bar%2C%20otherwise%20the%20current%20one%0A%20%20%20%20const%20shown%20%3D%20location.pathname.match(%2F%5C%2Fauction%5C%2F(%5Cd%2B)%2F)%3B%0A%20%20%20%20let%20auctions%20%3D%20%5B%5D%3B%0A%20%20%20%20try%20%7B%20auctions%20%3D%20await%20get('%2Fauctions')%3B%20%7D%20catch%20(e)%20%7B%20auctions%20%3D%20%5B%5D%3B%20%7D%0A%20%20%20%20if%20(shown)%20id%20%3D%20%2Bshown%5B1%5D%3B%0A%20%20%20%20else%20%7B%20try%20%7B%20id%20%3D%20(await%20get('%2Fauctions%2Fcurrent')).Id%3B%20%7D%20catch%20(e)%20%7B%20throw%20new%20Error('Could%20not%20tell%20which%20auction%20this%20is.%20Open%20the%20auction%20page%20(address%20contains%20%2Fauction%2F%20and%20a%20number)%20and%20try%20again.')%3B%20%7D%20%7D%0A%20%20%20%20const%20found%20%3D%20auctions.find(a%20%3D%3E%20a.Id%20%3D%3D%3D%20id)%3B%0A%20%20%20%20const%20auction%20%3D%20found%20%7C%7C%20%7B%20Id%3A%20id%2C%20Title%3A%20(document.title%20%7C%7C%20'').replace(%2F%5Cs*%5B%7C%5C-%5Cu2013%5D.*%24%2F%2C%20'').trim()%20%7C%7C%20('Auction%20'%20%2B%20id)%20%7D%3B%0A%0A%20%20%20%20const%20catName%20%3D%20%7B%7D%3B%0A%20%20%20%20try%20%7B%20for%20(const%20c%20of%20await%20get('%2Fwine-categories%2Fauction%2F'%20%2B%20id))%20catName%5Bc.Id%5D%20%3D%20c.Name%3B%20%7D%20catch%20(e)%20%7B%7D%0A%20%20%20%20const%20catOf%20%3D%20%7B%7D%3B%0A%20%20%20%20try%20%7B%20for%20(const%20x%20of%20await%20get('%2Fauctions%2Fdata-for-filters%2F'%20%2B%20id))%20catOf%5Bx.AuctionLotId%5D%20%3D%20x.WineCategoryId%3B%20%7D%20catch%20(e)%20%7B%7D%0A%0A%20%20%20%20const%20text%20%3D%20%7B%20value%3A%20''%20%7D%2C%20list%20%3D%20%7B%20values%3A%20%5B%5D%20%7D%3B%0A%20%20%20%20const%20filters%20%3D%20%7B%20keyword%3A%20text%2C%20category%3A%20list%2C%20lotNumber%3A%20text%2C%20price%3A%20%7B%20value%3A%20null%20%7D%2C%20country%3A%20list%2C%0A%20%20%20%20%20%20region%3A%20list%2C%20vintage%3A%20list%2C%20variety%3A%20list%2C%20unitOfMeasure%3A%20list%2C%20winery%3A%20list%2C%20excludeAttribute%3A%20list%20%7D%3B%0A%0A%20%20%20%20const%20seen%20%3D%20new%20Map()%3B%0A%20%20%20%20let%20page%20%3D%201%2C%20pages%20%3D%201%2C%20expected%20%3D%200%3B%0A%20%20%20%20do%20%7B%0A%20%20%20%20%20%20const%20r%20%3D%20await%20fetch(API%20%2B%20'%2Fauction-lots%2Fsearch'%2C%20%7B%0A%20%20%20%20%20%20%20%20method%3A%20'POST'%2C%0A%20%20%20%20%20%20%20%20headers%3A%20%7B%20'Content-Type'%3A%20'application%2Fjson'%20%7D%2C%0A%20%20%20%20%20%20%20%20body%3A%20JSON.stringify(%7B%20auctionId%3A%20id%2C%20sortBy%3A%204%2C%20page%2C%20pageSize%3A%20200%2C%20filters%20%7D)%0A%20%20%20%20%20%20%7D)%3B%0A%20%20%20%20%20%20if%20(!r.ok)%20throw%20new%20Error('Page%20'%20%2B%20page%20%2B%20'%20returned%20'%20%2B%20r.status)%3B%0A%20%20%20%20%20%20const%20j%20%3D%20await%20r.json()%3B%0A%20%20%20%20%20%20pages%20%3D%20j.PageCount%3B%0A%20%20%20%20%20%20expected%20%3D%20j.RowCount%3B%0A%20%20%20%20%20%20for%20(const%20l%20of%20j.Queryable)%20seen.set(l.Id%2C%20l)%3B%0A%20%20%20%20%20%20say('MW%20Capture%3A%20'%20%2B%20auction.Title%20%2B%20'%20%E2%80%94%20page%20'%20%2B%20page%20%2B%20'%20of%20'%20%2B%20pages%20%2B%20'%20('%20%2B%20seen.size%20%2B%20'%20lots).%20Keep%20this%20tab%20open.')%3B%0A%20%20%20%20%20%20page%2B%2B%3B%0A%20%20%20%20%20%20await%20sleep(250)%3B%0A%20%20%20%20%7D%20while%20(page%20%3C%3D%20pages)%3B%0A%0A%20%20%20%20if%20(!seen.size)%20throw%20new%20Error('No%20lots%20were%20returned.')%3B%0A%20%20%20%20if%20(seen.size%20!%3D%3D%20expected)%20throw%20new%20Error('Got%20'%20%2B%20seen.size%20%2B%20'%20of%20'%20%2B%20expected%20%2B%20'%20lots.%20Please%20run%20it%20again.')%3B%0A%0A%20%20%20%20%2F%2F%20Only%20wine%20details%20are%20kept%3A%20no%20bidder%2C%20buyer%20or%20seller%20numbers%0A%20%20%20%20const%20lots%20%3D%20%5B...seen.values()%5D.filter(l%20%3D%3E%20!l.HideFromAuction).sort((a%2C%20b)%20%3D%3E%20a.LotNumber%20-%20b.LotNumber).map(l%20%3D%3E%20%7B%0A%20%20%20%20%20%20let%20desc%20%3D%20%5Bl.WineVarietyName%2C%20l.WineRegionName%2C%20l.WineryCountryName%5D.map(clean).filter(Boolean).join('%2C%20')%3B%0A%20%20%20%20%20%20if%20(l.IsMixedLot)%20%7B%0A%20%20%20%20%20%20%20%20desc%20%3D%20'Contains%3A%20'%20%2B%20(l.AuctionMixedLots%20%7C%7C%20%5B%5D).map(m%20%3D%3E%20%7B%0A%20%20%20%20%20%20%20%20%20%20const%20d%20%3D%20m.WineDefinition%20%7C%7C%20%7B%7D%2C%20w%20%3D%20d.Wine%20%7C%7C%20%7B%7D%3B%0A%20%20%20%20%20%20%20%20%20%20return%20%5Bm.Quantity%20%2B%20'x'%2C%20clean((w.Winery%20%7C%7C%20%7B%7D).Name)%2C%20clean(w.Name)%2C%20d.Vintage%20%7C%7C%20'NV'%5D.filter(Boolean).join('%20')%3B%0A%20%20%20%20%20%20%20%20%7D).join('%3B%20')%3B%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%20%20const%20codes%20%3D%20(l.AuctionLotAttributes%20%7C%7C%20%5B%5D).map(a%20%3D%3E%0A%20%20%20%20%20%20%20%20a.AttributeDefinition.Code%20%2B%20(a.Quantity%20%3E%201%20%3F%20'*'%20%2B%20a.Quantity%20%3A%20''))%0A%20%20%20%20%20%20%20%20.concat((l.AuctionLotCodedComments%20%7C%7C%20%5B%5D).map(c%20%3D%3E%20c.CodedCommentDefinition.Code))%3B%0A%20%20%20%20%20%20const%20est%20%3D%20l.EstimatePrice%20%7C%7C%200%3B%0A%20%20%20%20%20%20return%20%7B%0A%20%20%20%20%20%20%20%20lot%3A%20l.LotNumber%2C%0A%20%20%20%20%20%20%20%20name%3A%20l.IsMixedLot%20%3F%20clean(l.WineName)%20%3A%20clean(l.WineryName)%20%2B%20'%20'%20%2B%20clean(l.WineName)%2C%0A%20%20%20%20%20%20%20%20region%3A%20desc%2C%0A%20%20%20%20%20%20%20%20geo_region%3A%20clean(l.WineRegionName)%2C%0A%20%20%20%20%20%20%20%20section%3A%20catName%5BcatOf%5Bl.Id%5D%5D%20%7C%7C%20'Other'%2C%0A%20%20%20%20%20%20%20%20vintage%3A%20l.Vintage%20%3F%20String(l.Vintage)%20%3A%20'NV'%2C%0A%20%20%20%20%20%20%20%20qty%3A%20l.Quantity%2C%0A%20%20%20%20%20%20%20%20format%3A%20l.UnitOfMeasureName%20%7C%7C%20''%2C%0A%20%20%20%20%20%20%20%20conditions%3A%20codes.join('%20')%2C%0A%20%20%20%20%20%20%20%20price_num%3A%20est%2C%0A%20%20%20%20%20%20%20%20price%3A%20est%20%3F%20'%24'%20%2B%20est.toLocaleString('en-AU'%2C%20%7B%20minimumFractionDigits%3A%20est%20%25%201%20%3F%202%20%3A%200%2C%20maximumFractionDigits%3A%202%20%7D)%20%3A%20''%0A%20%20%20%20%20%20%7D%3B%0A%20%20%20%20%7D)%3B%0A%0A%20%20%20%20const%20data%20%3D%20%7B%20v%3A%203%2C%20meta%3A%20%7B%20bm%3A%205%2C%20name%3A%20auction.Title%20%2B%20'%20auction'%2C%20closes%3A%20String(auction.CloseDate%20%7C%7C%20'')%2C%20auctionId%3A%20id%2C%0A%20%20%20%20%20%20captured%3A%20new%20Date().toISOString()%2C%20total%3A%20lots.length%20%7D%2C%20lots%20%7D%3B%0A%20%20%20%20const%20file%20%3D%20'mw_'%20%2B%20auction.Title.toLowerCase().replace(%2F%5B%5Ea-z0-9%5D%2B%2Fg%2C%20'_')%20%2B%20'.mwdata'%3B%0A%20%20%20%20const%20a%20%3D%20document.createElement('a')%3B%0A%20%20%20%20a.href%20%3D%20URL.createObjectURL(new%20Blob(%5BJSON.stringify(data)%5D%2C%20%7B%20type%3A%20'application%2Foctet-stream'%20%7D))%3B%0A%20%20%20%20a.download%20%3D%20file%3B%0A%20%20%20%20document.body.appendChild(a)%3B%0A%20%20%20%20a.click()%3B%0A%20%20%20%20a.remove()%3B%0A%20%20%20%20say('MW%20Capture%20finished%3A%20'%20%2B%20lots.length.toLocaleString()%20%2B%20'%20lots%20saved%20as%20'%20%2B%20file%20%2B%0A%20%20%20%20%20%20'%20in%20your%20Downloads.%20Load%20it%20in%20your%20search%20app%2C%20then%20press%20Cmd%2BW%20to%20close%20this%20tab.%20(Click%20this%20box%20to%20hide%20it.)')%3B%0A%20%20%7D%20catch%20(e)%20%7B%0A%20%20%20%20say('MW%20Capture%20failed%3A%20'%20%2B%20e.message%20%2B%20'%20%5Bauction%20'%20%2B%20(typeof%20id%20!%3D%3D%20'undefined'%20%3F%20id%20%3A%20'%3F')%20%2B%20'%2C%20'%20%2B%20location.pathname%20%2B%20'%5D%20(Click%20to%20close.)')%3B%0A%20%20%7D%20finally%20%7B%0A%20%20%20%20window.__mwBusy%20%3D%20false%3B%0A%20%20%20%20box.onclick%20%3D%20()%20%3D%3E%20box.remove()%3B%0A%20%20%7D%0A%7D)()%3B%0A";
+function setDBStatus(name) {
+  document.getElementById('dbDot').classList.toggle('loaded', !!name);
+  document.getElementById('dbStatusText').textContent = name || 'No catalogue loaded';
+}
+
+async function unpack(b64) {
+  const bytes = Uint8Array.from(atob(b64), c=>c.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return JSON.parse(await new Response(stream).text());
+}
+async function pack(obj) {
+  const stream = new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream('gzip'));
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  let s=''; for (let i=0;i<bytes.length;i+=8192) s+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  return btoa(s);
+}
+
+// Check a month file and force each field to the expected type
+function checkMonth(d) {
+  if (!d || d.v!==3 || !d.meta || !Array.isArray(d.lots) || !d.lots.length) throw new Error('this is not an MW Capture file');
+  const str = v => v==null ? '' : String(v);
+  const lots = d.lots.map(l=>{
+    const lot = Number(l.lot);
+    if (!Number.isInteger(lot) || lot<1) throw new Error('the file has a bad lot number');
+    const o = {lot, qty:Number(l.qty)||0, price_num:Number(l.price_num)||0};
+    for (const k of ['name','region','geo_region','section','vintage','format','conditions','price']) o[k]=str(l[k]);
+    return o;
+  });
+  return {v:3, meta:{name:str(d.meta.name), captured:str(d.meta.captured), closes:str(d.meta.closes), bm:Number(d.meta.bm)||1}, lots};
+}
+
+let monthMeta = {};
+function useMonth(d) {
+  allLots = d.lots; monthMeta = d.meta;
+  onlyWine = null; setSummary(false);
+  bidKey='mw_bidlist_'+d.meta.name+'_'+d.meta.captured;
+  selLots.clear();
+  try{ JSON.parse(localStorage.getItem(bidKey)||'[]').forEach(n=>selLots.add(n)); }catch(e){}
+  document.getElementById('lotField').value=[...selLots].sort((a,b)=>a-b).join(',');
+  renderBids();
+  ['fQ','fVf','fVt','fPmin','fPmax','fSec','fReg','fFmt'].forEach(id=>document.getElementById(id).value='');
+  const when = new Date(d.meta.captured).toLocaleDateString('en-AU',{day:'numeric',month:'short',year:'numeric'});
+  document.getElementById('btnRemoveMonth').style.display='';
+  unnudge();
+  setDBStatus(`${d.meta.name} · ${allLots.length.toLocaleString()} lots · captured ${when}`);
+  initSearch();
+}
+
+// When you come back to this page with no month loaded, highlight the Load month button
+function nudgeLoad() {
+  if (allLots && allLots.length) return;
+  document.querySelectorAll('#btnLoadBig, .topbar-right .btn-clr[onclick*="monthInput"]').forEach(b=>b.classList.add('nudge'));
+}
+function unnudge() { document.querySelectorAll('.nudge').forEach(b=>b.classList.remove('nudge')); }
+window.addEventListener('focus', nudgeLoad);
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) nudgeLoad(); });
+document.getElementById('monthInput').addEventListener('click', unnudge);
+
+// Hosted version only: counts catalogue loads. Never sends catalogue content.
+function track(kind, detail) {
+  if (!window.HOSTED) return;
+  try { fetch('/api/event', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({kind, detail}), credentials: 'same-origin', keepalive: true}).catch(() => {}); } catch (e) {}
+}
+if (window.HOSTED) {
+  document.getElementById('signOut').style.display = 'block';
+  document.getElementById('signOut').firstElementChild.title = 'Signed in as ' + window.HOSTED.email;
+}
+// Bookmark versions: 1 = original, 2 = Cmd+W wording, 3 = copes with auctions missing from MW's list, 4 = records the closing date for the printed bid list, 5 = repaired the bookmark address (versions 3 and 4 did not run in Safari). Raise BM_MIN only when an old bookmark would give wrong or missing data.
+const BM_CURRENT = 5, BM_MIN = 1;
+async function loadMonth(file) {
+  if (!file) return;
+  try {
+    const d = checkMonth(JSON.parse(await file.text()));
+    useMonth(d);
+    if (d.meta.bm < BM_MIN) alert('This file was made by an older MW Capture bookmark. It loaded, but please replace the bookmark: open Setup and drag the new MW Capture button onto your bookmarks bar, deleting the old one.');
+    track('catalogue_loaded', {code: d.meta.name, lots: d.lots.length, matched: true});
+    try { localStorage.setItem('mw_month', JSON.stringify({captured:d.meta.captured, data:await pack(d)})); }
+    catch(e) { alert('Loaded, but this browser could not remember it. Load the file again next time.'); }
+  } catch(e) { alert('Could not load that file: ' + e.message); }
+}
+
+// ── Help panel ────────────────────────────────────────────────────────────────
+function toggleHelp() {
+  const overlay = document.getElementById('helpOverlay');
+  const panel = document.getElementById('helpPanel');
+  const on = panel.classList.contains('on');
+  overlay.classList.toggle('on', !on);
+  panel.classList.toggle('on', !on);
+}
+
+function showHelpTab(name) {
+  document.querySelectorAll('.help-tab').forEach((t,i) => {
+    const names = ['overview','search','bidding','build'];
+    t.classList.toggle('on', names[i] === name);
+  });
+  document.querySelectorAll('.help-section').forEach(s => s.classList.remove('on'));
+  document.getElementById('ht-'+name).classList.add('on');
+}
+
+function toggleSetup() { if(!document.getElementById('helpPanel').classList.contains('on')) toggleHelp(); showHelpTab('build'); }
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && document.getElementById('helpPanel').classList.contains('on')) toggleHelp(); });
+function copyBookmark() {
+  navigator.clipboard.writeText(BOOKMARK).then(()=>{ document.getElementById('bmCopy').textContent='✓ Copied'; })
+    .catch(()=>prompt('Copy this code:', BOOKMARK));
+}
+
+document.getElementById('monthInput').addEventListener('change', e=>{ loadMonth(e.target.files[0]); e.target.value=''; });
+window.addEventListener('dragover', e=>e.preventDefault());
+window.addEventListener('drop', e=>{ e.preventDefault(); loadMonth(e.dataTransfer.files[0]); });
+
+window.addEventListener('load', async ()=>{
+  document.getElementById('bmLink').setAttribute('href', BOOKMARK);
+  document.getElementById('bmLink2').setAttribute('href', BOOKMARK);
+  try {
+    // Whichever is newer: the month loaded earlier, or the one built into this page
+    let d = null;
+    try {
+      const saved = JSON.parse(localStorage.getItem('mw_month'));
+      if (saved && saved.captured > BUILT_IN) d = checkMonth(await unpack(saved.data));
+    } catch(e) { /* fall back to the built-in month */ }
+    if (d) useMonth(d);
+    else if (DATA_B64) useMonth({meta:{name:CATALOGUE, captured:BUILT_IN}, lots:await unpack(DATA_B64)});
+    else {
+    document.querySelector('#searchNoData .nodata-title').textContent = 'To search an auction, first capture its catalogue from the auction website (press Setup to see how), then drag the file onto this page or press Load month.';
+    { const d=document.createElement('div'); d.style.cssText='margin-top:18px;text-align:center;display:flex;gap:12px;justify-content:center;flex-wrap:wrap';
+      const st='display:inline-block;padding:9px 18px;border:1px solid var(--gold-dim);background:transparent;color:var(--gold);text-decoration:none;font:inherit;font-size:12px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer';
+      d.innerHTML='<a href=\"https://www.mwwineauctions.com\" target=\"_blank\" rel=\"noopener\" style=\"'+st+'\">1 · Open MW auctions site ↗</a><button id=\"btnLoadBig\" style=\"'+st+'\" onclick=\"document.getElementById(\'monthInput\').click()\">2 · Load month</button>';
+      document.querySelector('#searchNoData .nodata-title').after(d); }
+    }
+  } catch(e) {
+    document.querySelector('#searchNoData .nodata-title').textContent = 'Could not load catalogue: ' + e.message;
+  }
+});
+
+// ══════════════════════════════════════════════════════════════════════════════
+// SEARCH
+// ══════════════════════════════════════════════════════════════════════════════
+let filtered=[], sortKey='lot', sortAsc=true;
+const MAX=500;
+
+function initSearch() {
+  const sections = [...new Set(allLots.map(l=>l.section).filter(Boolean))].sort();
+  const fSec = document.getElementById('fSec');
+  fSec.innerHTML='<option value="">All sections</option>';
+  sections.forEach(s=>fSec.add(new Option(s,s)));
+  const fFmt = document.getElementById('fFmt');
+  const ml = s => { const m=s.match(/([\d.]+)\s*(ml|l)/i); return m ? +m[1]*(m[2].toLowerCase()==='l'?1000:1) : 1e9; };
+  [...new Set(allLots.map(l=>l.format).filter(Boolean))].sort((a,b)=>ml(a)-ml(b)).forEach(f=>fFmt.add(new Option(f,f)));
+  buildRegions();
+  showSearchUI();
+  applyFilters();
+}
+
+function showSearchUI() {
+  document.getElementById('searchNoData').style.display='none';
+  document.getElementById('searchUI').classList.add('active');
+}
+
+function buildRegions() {
+  const sec = document.getElementById('fSec').value;
+  const prev = document.getElementById('fReg').value;
+  const src = sec ? allLots.filter(l=>l.section===sec) : allLots;
+  const regs = [...new Set(src.map(l=>l.geo_region).filter(Boolean))].sort();
+  const fReg = document.getElementById('fReg');
+  fReg.innerHTML='<option value="">All regions</option>';
+  regs.forEach(r=>fReg.add(new Option(r,r)));
+  if (regs.includes(prev)) fReg.value=prev;
+}
+
+function onSecChange() { buildRegions(); applyFilters(); }
+
+// ── Summary page ──────────────────────────────────────────────────────────────
+let summaryOn=false, sumKey='lots', sumAsc=false, sumRows=[], onlyWine=null;
+
+function setSummary(on) {
+  summaryOn=on;
+  document.getElementById('searchUI').classList.toggle('summary',on);
+  document.getElementById('btnSummary').classList.toggle('on',on);
+}
+
+function toggleSummary() { onlyWine=null; setSummary(!summaryOn); applyFilters(); }
+
+function renderSummary() {
+  const combine=document.getElementById('sumCombine').checked;
+  const groups=new Map();
+  for (const l of filtered) {
+    const key=JSON.stringify([l.name, combine?'':l.format]);
+    let g=groups.get(key);
+    if (!g) groups.set(key, g={name:l.name, format:l.format, formats:new Set(), region:l.region, lots:0, bottles:0, priced:0, total:0, lo:null, hi:null, v1:null, v2:null, vints:new Set()});
+    const n=l.qty||1;
+    g.lots++; g.bottles+=n; g.formats.add(l.format);
+    g.vints.add(l.vintage||'NV');
+    const v=parseInt(l.vintage);
+    if (v) { if(g.v1===null||v<g.v1) g.v1=v; if(g.v2===null||v>g.v2) g.v2=v; }
+    const p=l.price_num;
+    if (p) { g.priced+=n; g.total+=p*n; if(g.lo===null||p<g.lo) g.lo=p; if(g.hi===null||p>g.hi) g.hi=p; }
+  }
+  sumRows=[...groups.values()].filter(g=>g.lots>1);
+  sumRows.forEach(g=>{ g.avg=g.priced?g.total/g.priced:null; if(combine) g.format=g.formats.size>1?'Mixed sizes':[...g.formats][0]; });
+  sumRows.sort((a,b)=>{
+    const av=a[sumKey], bv=b[sumKey];
+    let c = av===bv?0 : av===null?-1 : bv===null?1 : typeof av==='string'?av.localeCompare(bv) : av-bv;
+    return (sumAsc?c:-c) || a.name.localeCompare(b.name);
+  });
+  const money=x=>x===null?'—':'$'+Math.round(x).toLocaleString();
+  const vint=g=>{
+    if (g.v1===null) return 'NV';
+    const span=g.v1===g.v2?String(g.v1):`${g.v1}–${g.v2}`;
+    const nv=g.vints.has('NV')?' + NV':'';
+    return span+nv+(g.vints.size>1?` (${g.vints.size})`:'');
+  };
+  document.getElementById('sumBody').innerHTML=sumRows.map((g,i)=>`<tr onclick="showWine(${i})">
+      <td class="td-name"><div class="wine-name">${esc(g.name)}</div>${g.region?`<div class="wine-reg">${esc(g.region)}</div>`:''}</td>
+      <td class="td-fmt">${esc(g.format)}</td>
+      <td class="num">${g.lots}</td>
+      <td class="num">${g.bottles}</td>
+      <td class="td-vint">${esc(vint(g))}</td>
+      <td class="num"><span class="price-val">${money(g.avg)}</span></td>
+      <td class="num">${money(g.lo)}</td>
+      <td class="num">${money(g.hi)}</td>
+    </tr>`).join('');
+  document.querySelectorAll('#sumWrap th').forEach(th=>th.classList.toggle('sorted',th.dataset.k===sumKey));
+  document.getElementById('rCount').textContent=filtered.length.toLocaleString();
+  const lots=sumRows.reduce((t,g)=>t+g.lots,0);
+  document.getElementById('sumInfo').textContent=`${sumRows.length.toLocaleString()} wines with more than one lot, covering ${lots.toLocaleString()} lots`;
+  document.getElementById('sumNone').style.display=sumRows.length?'none':'block';
+}
+
+function sortSum(k) {
+  if (sumKey===k) sumAsc=!sumAsc; else { sumKey=k; sumAsc=(k==='name'||k==='format'||k==='v1'); }
+  renderSummary();
+}
+
+function showWine(i) {
+  const g=sumRows[i];
+  onlyWine={name:g.name, format:document.getElementById('sumCombine').checked?null:g.format};
+  setSummary(false);
+  applyFilters();
+  document.getElementById('tableWrap').scrollTop=0;
+}
+
+function applyFilters() {
+  const q  = document.getElementById('fQ').value.trim().toLowerCase();
+  const sec= document.getElementById('fSec').value;
+  const reg= document.getElementById('fReg').value;
+  const vf = parseInt(document.getElementById('fVf').value)||null;
+  const vt = parseInt(document.getElementById('fVt').value)||null;
+  const pm = parseInt(document.getElementById('fPmin').value)||null;
+  const px = parseInt(document.getElementById('fPmax').value)||null;
+  const fmt= document.getElementById('fFmt').value;
+
+  filtered = allLots.filter(l=>{
+    if (onlyWine && (l.name!==onlyWine.name || (onlyWine.format!==null && l.format!==onlyWine.format))) return false;
+    if (q && !(l.name+' '+l.region+' '+l.geo_region).toLowerCase().includes(q)) return false;
+    if (sec && l.section!==sec) return false;
+    if (reg && l.geo_region!==reg) return false;
+    if (vf||vt) { const v=parseInt(l.vintage); if(!v) return false; if(vf&&v<vf) return false; if(vt&&v>vt) return false; }
+    if (pm && (!l.price_num||l.price_num<pm)) return false;
+    if (px && l.price_num>px) return false;
+    if (fmt && l.format!==fmt) return false;
+    return true;
+  });
+
+  filtered.sort((a,b)=>{
+    let av=a[sortKey],bv=b[sortKey];
+    if (sortKey==='price_num'){av=av||0;bv=bv||0;}
+    if (sortKey==='vintage'){av=parseInt(av)||0;bv=parseInt(bv)||0;}
+    if(av<bv) return sortAsc?-1:1;
+    if(av>bv) return sortAsc?1:-1;
+    return 0;
+  });
+
+  renderTable(q);
+  renderTags(q,sec,reg,vf,vt,pm,px,fmt);
+  if (onlyWine) document.getElementById('aTags').insertAdjacentHTML('afterbegin',`<span class="atag">${esc(onlyWine.name+(onlyWine.format?' · '+onlyWine.format:''))}</span>`);
+  if (summaryOn) renderSummary();
+  updateVtBanner();
+}
+
+function sortBy(k) {
+  if(sortKey===k) sortAsc=!sortAsc; else{sortKey=k;sortAsc=true;}
+  document.querySelectorAll('.rtable th').forEach(th=>th.classList.remove('sorted'));
+  applyFilters();
+}
+
+function clearFilters() {
+  onlyWine=null;
+  ['fQ','fVf','fVt','fPmin','fPmax'].forEach(id=>document.getElementById(id).value='');
+  ['fSec','fReg','fFmt'].forEach(id=>document.getElementById(id).value='');
+  buildRegions();
+  applyFilters();
+}
+
+// ── Section→class ─────────────────────────────────────────────────────────────
+const SCLS = {"Australian Wines": "s-au", "Bordeaux": "s-fbo", "Red Burgundy": "s-fbu", "White Burgundy": "s-fbu", "Champagne": "s-fch", "Sauternes": "s-fde", "Rhone": "s-frh", "Other French": "s-fot", "German/Austrian": "s-ge", "Italian": "s-it", "Spanish/Portuguese": "s-sp", "USA": "s-us", "Fortifieds": "s-fo"};
+
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function hl(t,q){if(!q||!t)return esc(t||'');return esc(t).replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),m=>`<mark>${m}</mark>`);}
+
+// ── Render table ──────────────────────────────────────────────────────────────
+let curGroups = [];
+const expGroups = new Set();
+function lotRow(l, q, child) {
+  const sc=SCLS[l.section]||'s-ot';
+  const on=selLots.has(l.lot);
+  return `<tr class="${on?'sel':''}${child?' child':''}">
+      <td class="td-sel"><button class="btn-sel-row${on?' on':''}" id="sb-${l.lot}" data-lot="${l.lot}" onclick="toggleLot(${l.lot})">${on?'✓':'+'}</button></td>
+      <td class="td-lot">${l.lot}</td>
+      <td class="td-name"><div class="wine-name">${hl(l.name,q)}</div>${l.region?`<div class="wine-reg">${hl(l.region,q)}</div>`:''}</td>
+      <td class="td-vint">${esc(l.vintage||'NV')}</td>
+      <td class="td-sec"><span class="sec-pill ${sc}">${esc(l.section||'')}</span></td>
+      <td class="td-geo">${hl(l.geo_region,q)}</td>
+      <td class="td-qty">${esc(l.qty||'')}</td>
+      <td class="td-fmt">${esc(l.format||'')}</td>
+      <td class="td-cond">${esc(l.conditions||'')}</td>
+      <td class="td-price">${l.price?`<div class="price-val">${esc(l.price)}</div>`:'<span style="color:var(--text-muted)">—</span>'}</td>
+    </tr>`;
+}
+function grpRow(g, i, q, open) {
+  const money=x=>x===null?'—':'$'+Math.round(x).toLocaleString();
+  const span=g.v1===null?'NV':(g.v1===g.v2?String(g.v1):`${g.v1}–${g.v2}`)+(g.nv?' + NV':'');
+  const all=g.lots.every(l=>selLots.has(l.lot));
+  const secs=[...new Set(g.lots.map(l=>l.section||''))].map(x=>`<span class="sec-pill ${SCLS[x]||'s-ot'}">${esc(x)}</span>`).join(' ');
+  return `<tr class="grp${open?' open':''}" data-gi="${i}">
+      <td class="td-sel"><button class="btn-sel-grp${all?' on':''}" data-gi="${i}" title="Add or remove all ${g.lots.length} lots">${all?'✓':'+'}</button></td>
+      <td class="td-lot"><span class="gcar">${open?'▾':'▸'}</span> ${g.lots.length} lots</td>
+      <td class="td-name"><div class="wine-name">${hl(g.name,q)}</div>${g.region?`<div class="wine-reg">${hl(g.region,q)}</div>`:''}<div class="td-note">Click to ${open?'close':'show all '+g.lots.length+' lots'}</div></td>
+      <td class="td-vint">${esc(span)}${g.vs.size>1?` <span class="td-note">(${g.vs.size})</span>`:''}</td>
+      <td class="td-sec">${secs}</td>
+      <td class="td-geo">${hl(g.lots[0].geo_region,q)}</td>
+      <td class="td-qty">${g.bottles}</td>
+      <td class="td-fmt">${esc(g.format||'')}</td>
+      <td class="td-cond"></td>
+      <td class="td-price"><div class="price-val">${money(g.avg)}</div><div class="td-note">${money(g.lo)} – ${money(g.hi)}</div></td>
+    </tr>`;
+}
+function renderTable(q) {
+  const tbody=document.getElementById('tbody');
+  const nr=document.getElementById('noResults');
+  const rc=document.getElementById('rCount');
+  rc.textContent=filtered.length.toLocaleString();
+  if(!filtered.length){tbody.innerHTML='';nr.style.display='block';curGroups=[];return;}
+  nr.style.display='none';
+  const grouping=document.getElementById('fGroup').checked;
+  const map=new Map(), order=[];
+  for (const l of filtered) {
+    const k=grouping?l.name+'|'+l.format:String(l.lot);
+    let g=map.get(k);
+    if(!g){ map.set(k,g={key:k,name:l.name,format:l.format,region:l.region,lots:[],bottles:0,priced:0,total:0,lo:null,hi:null,v1:null,v2:null,nv:false,vs:new Set()}); order.push(g); }
+    const qn=parseInt(l.qty)||1, vn=parseInt(l.vintage)||0;
+    g.lots.push(l); g.bottles+=qn; g.vs.add(l.vintage||'NV');
+    if(vn){ if(g.v1===null||vn<g.v1) g.v1=vn; if(g.v2===null||vn>g.v2) g.v2=vn; } else g.nv=true;
+    if(l.price_num){ g.priced+=qn; g.total+=l.price_num*qn; if(g.lo===null||l.price_num<g.lo) g.lo=l.price_num; if(g.hi===null||l.price_num>g.hi) g.hi=l.price_num; }
+  }
+  curGroups=[];
+  let html='', shown=0, lots=0;
+  for (const g of order) {
+    if (shown>=MAX) break;
+    if (g.lots.length===1) { html+=lotRow(g.lots[0],q,false); shown++; lots++; continue; }
+    g.avg=g.priced?g.total/g.priced:null;
+    const i=curGroups.push(g)-1, open=expGroups.has(g.key)||!!onlyWine;
+    html+=grpRow(g,i,q,open); shown++; lots+=g.lots.length;
+    if (open) html+=g.lots.map(l=>lotRow(l,q,true)).join('');
+  }
+  tbody.innerHTML=html;
+  if(order.length>shown) rc.textContent=`${lots.toLocaleString()} of ${filtered.length.toLocaleString()}`;
+}
+document.getElementById('tbody').addEventListener('click',e=>{
+  const gb=e.target.closest('.btn-sel-grp');
+  if (gb) {
+    const g=curGroups[+gb.dataset.gi], all=g.lots.every(l=>selLots.has(l.lot));
+    g.lots.forEach(l=>all?selLots.delete(l.lot):selLots.add(l.lot));
+    syncRows(); syncField(); return;
+  }
+  const tr=e.target.closest('tr.grp');
+  if (tr && !onlyWine) {
+    const g=curGroups[+tr.dataset.gi];
+    if(expGroups.has(g.key)) expGroups.delete(g.key); else expGroups.add(g.key);
+    const st=document.getElementById('tableWrap').scrollTop;
+    renderTable(document.getElementById('fQ').value.trim().toLowerCase()); document.getElementById('tableWrap').scrollTop=st;
+  }
+});
+
+function renderTags(q,sec,reg,vf,vt,pm,px,fmt) {
+  const tags=[];
+  if(q) tags.push(`"${q}"`);
+  if(sec) tags.push(sec);
+  if(reg) tags.push(reg);
+  if(vf&&vt) tags.push(`${vf}–${vt}`);
+  else if(vf) tags.push(`${vf}+`);
+  else if(vt) tags.push(`≤${vt}`);
+  if(pm) tags.push(`$${pm}+`);
+  if(px) tags.push(`≤$${px}`);
+  if(fmt) tags.push(fmt);
+  document.getElementById('aTags').innerHTML=tags.map(t=>`<span class="atag">${esc(t)}</span>`).join('');
+}
+
+// ── Vintage banner ────────────────────────────────────────────────────────────
+const VT = {
+  'Bordeaux':{l:'Legendary Bordeaux',y:['1945','1961','1982','1986','1989','1990','1995','1996','2000','2005','2009','2010','2015','2016','2018','2019']},
+  'Red Burgundy':{l:'Legendary Burgundy',y:['1945','1959','1971','1978','1985','1988','1990','1993','1995','1999','2002','2005','2009','2010','2012','2015','2019','2020']},
+  'Champagne':{l:'Great Champagne',y:['1928','1945','1961','1966','1969','1971','1975','1982','1985','1988','1989','1990','1995','1996','2002','2004','2008','2012','2013']},
+  'Rhone':{l:'Great Rhône',y:['1961','1978','1985','1988','1989','1990','1995','1998','1999','2001','2003','2005','2007','2009','2010','2015','2016','2017','2019']},
+  'Sauternes':{l:'Great Sauternes',y:['1921','1937','1945','1959','1962','1967','1971','1975','1983','1986','1988','1989','1990','1995','1996','1997','2001','2007','2009','2011']},
+  'Other French':{l:'Great Alsace/Loire',y:['1976','1983','1985','1988','1989','1990','1995','1997','2000','2002','2005','2007','2009','2010','2015','2017','2018']},
+  'German/Austrian':{l:'Great German',y:['1971','1976','1983','1988','1989','1990','1994','1995','1997','1999','2001','2002','2003','2005','2007','2009','2011','2015','2017','2019','2021']},
+  'Italian':{l:'Great Italian',y:['1964','1971','1978','1982','1985','1988','1989','1990','1995','1996','1997','1999','2001','2004','2006','2007','2010','2012','2013','2015','2016']},
+  'Spanish/Portuguese':{l:'Great Spanish',y:['1994','1995','1996','2001','2004','2005','2010','2012','2015','2016','2017','2018']},
+  'USA':{l:'Great California',y:['1974','1985','1987','1991','1994','1997','2001','2002','2005','2007','2012','2013','2016','2018','2019']},
+  'Australian Wines':{l:'Great Australian',y:['1952','1962','1966','1971','1976','1980','1986','1990','1991','1994','1996','1998','2002','2004','2005','2008','2010','2012','2013','2016','2018','2019']},
+  'Fortifieds':{l:'Great Fortified',y:['1927','1945','1955','1963','1966','1970','1977','1983','1985','1991','1992','1994','1997','2000','2003','2007','2011','2016','2017']},
+  'Barossa Valley':{l:'Great Barossa',y:['1952','1962','1966','1971','1986','1990','1994','1996','1998','2002','2004','2005','2010','2012','2016','2018']},
+  'Margaret River':{l:'Great Margaret River',y:['1980','1982','1986','1991','1994','2000','2003','2005','2008','2010','2012','2013','2016','2019','2020']},
+  'Coonawarra':{l:'Great Coonawarra',y:['1955','1966','1976','1980','1986','1990','1994','1998','2002','2004','2008','2010','2012','2015','2016']},
+  'Yarra Valley':{l:'Great Yarra Valley',y:['1988','1991','1992','1997','2000','2002','2004','2005','2008','2010','2012','2014','2016','2017','2019']},
+  'Clare Valley':{l:'Great Clare Valley',y:['1971','1975','1980','1986','1990','1993','1997','2001','2004','2005','2008','2010','2013','2016','2018']},
+  'McLaren Vale':{l:'Great McLaren Vale',y:['1966','1971','1976','1986','1994','1998','2002','2005','2008','2010','2012','2016','2018','2019']},
+  'Hunter Valley':{l:'Great Hunter Valley',y:['1959','1965','1966','1967','1968','1979','1986','1991','1993','1996','1998','2000','2003','2007','2011','2014']},
+  'Heathcote':{l:'Great Heathcote',y:['1997','2000','2002','2004','2005','2008','2010','2012','2014','2016','2018']},
+  'Pauillac':{l:'Great Pauillac',y:['1945','1961','1982','1986','1989','1990','1995','1996','2000','2003','2005','2009','2010','2015','2016','2018','2019']},
+  'Margaux':{l:'Great Margaux',y:['1900','1928','1945','1953','1961','1982','1983','1985','1990','1995','1996','2000','2005','2009','2010','2015','2016']},
+  'Pessac-Leognan':{l:'Great Pessac-Léognan',y:['1945','1961','1982','1989','1990','1995','1998','2000','2005','2008','2009','2010','2015','2016','2018']},
+  'Saint-Emilion':{l:'Great St-Émilion',y:['1947','1961','1982','1985','1989','1990','1998','2000','2005','2009','2010','2012','2015','2016','2018']},
+  'Pomerol':{l:'Great Pomerol',y:['1947','1961','1964','1982','1989','1990','1998','2000','2001','2005','2008','2009','2010','2012','2015']},
+  'Gevrey-Chambertin':{l:'Great Gevrey',y:['1945','1959','1969','1978','1985','1988','1990','1993','1999','2002','2005','2009','2010','2012','2015','2019','2020']},
+  'Vosne-Romanee':{l:'Great Vosne-Romanée',y:['1945','1959','1969','1978','1985','1988','1990','1993','1999','2002','2005','2009','2010','2012','2015','2019','2020']},
+  'Chambolle-Musigny':{l:'Great Chambolle',y:['1959','1969','1978','1985','1988','1990','1993','1999','2002','2005','2009','2010','2015','2019','2020']},
+  'Meursault':{l:'Great Meursault',y:['1969','1978','1982','1985','1986','1989','1990','1992','1995','1996','1999','2002','2005','2007','2009','2010','2014','2017','2019']},
+  'Napa Valley':{l:'Great Napa',y:['1974','1978','1985','1987','1991','1994','1997','2001','2002','2005','2007','2012','2013','2016','2018','2019']},
+  'Barolo':{l:'Great Barolo',y:['1961','1964','1971','1978','1982','1985','1988','1989','1990','1996','1997','1999','2001','2004','2006','2010','2013','2015','2016']},
+  'Brunello di Montalcino':{l:'Great Brunello',y:['1964','1970','1975','1982','1985','1988','1990','1995','1997','1999','2001','2004','2006','2010','2012','2015','2016']},
+  'Rioja':{l:'Great Rioja',y:['1964','1968','1970','1994','1995','2001','2004','2005','2010','2012','2015','2016','2017','2018']},
+  'Mosel-Saar-Ruwer':{l:'Great Mosel',y:['1971','1975','1976','1983','1988','1989','1990','1994','1995','1997','1999','2001','2002','2003','2005','2007','2009','2011','2015','2017','2019','2021']},
+  'Rutherglen':{l:'Great Rutherglen',y:['1952','1962','1965','1974','1980','1986','1992','1994','1998','2000','2004','2008','2010','2012','2016']},
+};
+
+function updateVtBanner() {
+  const sec=document.getElementById('fSec').value;
+  const reg=document.getElementById('fReg').value;
+  const info = (reg&&VT[reg]) ? VT[reg] : (sec&&VT[sec]) ? VT[sec] : null;
+  const bar=document.getElementById('vtBanner');
+  if (!info) { bar.style.display='none'; return; }
+  bar.style.display='flex';
+  document.getElementById('vtLabel').textContent=info.l+':';
+  const vSet=new Set(filtered.map(l=>l.vintage));
+  document.getElementById('vtYears').innerHTML=info.y.map(y=>{
+    const hit=vSet.has(y);
+    return `<span class="vtag${hit?' hit':''}" onclick="pinVintage('${y}')" title="Filter to ${y}">${y}</span>`;
+  }).join('');
+}
+
+function pinVintage(y) {
+  document.getElementById('fVf').value=y;
+  document.getElementById('fVt').value=y;
+  applyFilters();
+}
+
+// ── Bid list / selection ──────────────────────────────────────────────────────
+const selLots = new Set();
+let bidKey = '';
+function removeMonth() {
+  if (!confirm('Remove this month and its bid list from this browser? You can load the .mwdata file again later if you still have it.')) return;
+  try { localStorage.removeItem('mw_month'); if (bidKey) localStorage.removeItem(bidKey); } catch(e) {}
+  location.reload();
+}
+function saveBids(){ try{ if(bidKey) localStorage.setItem(bidKey, JSON.stringify([...selLots])); }catch(e){} }
+let bidsOn = false, bidGrouped = true;
+
+function toggleBidBar() {
+  bidsOn = !bidsOn;
+  if (bidsOn) setSummary(false);
+  document.getElementById('searchUI').classList.toggle('bids', bidsOn);
+  renderBids();
+}
+
+function toggleLot(n) {
+  if (selLots.has(n)) selLots.delete(n); else selLots.add(n);
+  const btn=document.getElementById('sb-'+n);
+  if(btn){ btn.classList.toggle('on',selLots.has(n)); btn.textContent=selLots.has(n)?'✓':'+'; btn.closest('tr').classList.toggle('sel',selLots.has(n)); }
+  syncRows(); syncField();
+}
+
+function syncField() {
+  document.getElementById('lotField').value=[...selLots].sort((a,b)=>a-b).join(',');
+  saveBids(); renderBids();
+}
+
+function syncRows() {
+  document.querySelectorAll('.btn-sel-row').forEach(b=>{
+    const on=selLots.has(parseInt(b.dataset.lot));
+    b.classList.toggle('on',on); b.textContent=on?'✓':'+';
+    b.closest('tr').classList.toggle('sel',on);
+  });
+  document.querySelectorAll('.btn-sel-grp').forEach(b=>{
+    const g=curGroups[+b.dataset.gi], on=!!g&&g.lots.every(l=>selLots.has(l.lot));
+    b.classList.toggle('on',on); b.textContent=on?'✓':'+';
+  });
+}
+
+function onLotInput() {
+  selLots.clear();
+  document.getElementById('lotField').value.split(/[,\s]+/).map(s=>parseInt(s)).filter(n=>!isNaN(n)&&n>0).forEach(n=>selLots.add(n));
+  syncRows(); saveBids(); renderBids();
+}
+
+function clearBids() {
+  selLots.clear();
+  document.getElementById('lotField').value='';
+  syncRows(); saveBids(); renderBids();
+}
+
+// Only the chosen lots, in lot order
+function bidData() { return allLots.filter(l=>selLots.has(l.lot)).slice().sort((a,b)=>a.lot-b.lot); }
+// A wine (name + size, any vintage) with 2+ chosen lots gets one heading; lots stay in lot order
+function bidBlocks(ls) {
+  if (!bidGrouped) return ls.map(l=>({head:null,lots:[l]}));
+  const m=new Map();
+  ls.forEach(l=>{ const k=l.name+'|'+l.format; if(!m.has(k)) m.set(k,[]); m.get(k).push(l); });
+  const blocks=[];
+  m.forEach(arr=>{
+    if (arr.length===1) blocks.push({head:null,lots:arr});
+    else blocks.push({head:{name:arr[0].name,region:arr[0].region,format:arr[0].format,n:arr.length,total:allLots.filter(x=>x.name===arr[0].name&&x.format===arr[0].format).length},lots:arr});
+  });
+  return blocks.sort((x,y)=>x.lots[0].lot-y.lots[0].lot);
+}
+
+function renderBids() {
+  const n=selLots.size, btn=document.getElementById('btnBidList');
+  btn.classList.toggle('on',bidsOn);
+  btn.textContent=bidsOn?'← Back to wines':'☰ Bid List'+(n?` (${n})`:'');
+  document.getElementById('bidCount').textContent=n?`${n} lot${n>1?'s':''}`:'';
+  if (!bidsOn) return;
+  const ls=bidData(), el=document.getElementById('bidView');
+  if (!ls.length) { el.innerHTML='<div class="bv-empty">Your bid list is empty.<br>Press <b>← Back to wines</b>, then click <b>+</b> beside the lots you want.</div>'; return; }
+  el.innerHTML=`<div class="bv-sub">${ls.length} lot${ls.length>1?'s':''} · in lot-number order</div>
+    <table class="rtable"><thead><tr><th style="width:34px"></th><th>Lot #</th><th>Wine</th><th>Vintage</th><th>Qty</th><th>Size</th><th>Conditions</th><th>Estimate</th></tr></thead><tbody>
+    ${bidBlocks(ls).map(bl=>(bl.head?`<tr class="bv-head"><td></td><td colspan="7">▾ ${esc(bl.head.name)}${bl.head.region?', '+esc(bl.head.region):''} <span>· ${esc(bl.head.format)} · ${bl.head.n} of ${bl.head.total} lots in your list</span></td></tr>`:'')+
+      bl.lots.map(l=>`<tr class="${bl.head?'child':''}"><td class="td-sel"><button class="btn-rm" data-rm="${l.lot}" title="Remove from the bid list">✕</button></td>
+      <td class="td-lot">${l.lot}</td>
+      <td class="td-name">${bl.head?'':`<div class="wine-name">${esc(l.name)}</div>${l.region?`<div class="wine-reg">${esc(l.region)}</div>`:''}`}</td>
+      <td class="td-vint">${esc(l.vintage||'NV')}</td><td class="td-qty">${esc(l.qty||'')}</td><td class="td-fmt">${esc(l.format||'')}</td>
+      <td class="td-cond">${esc(l.conditions||'')}</td>
+      <td class="td-price">${l.price?`<div class="price-val">${esc(l.price)}</div>`:'—'}</td></tr>`).join('')).join('')}
+    </tbody></table>`;
+}
+document.getElementById('bidView').addEventListener('click',e=>{
+  const b=e.target.closest('[data-rm]'); if(!b) return;
+  selLots.delete(parseInt(b.dataset.rm));
+  document.getElementById('lotField').value=[...selLots].sort((a,b)=>a-b).join(',');
+  syncRows(); saveBids(); renderBids();
+});
+
+// ── Printing ──────────────────────────────────────────────────────────────────
+const SHEET_CSS = `.sheet{color:#000;background:#fff;font:11pt/1.35 Georgia,serif}
+  .sheet h1{font-size:18pt;margin:0 0 2pt}.sheet h2{font-size:14pt;margin:10pt 0 6pt;border-bottom:2pt solid #000}
+  .sheet .pmeta{font-size:9pt;color:#444;margin-bottom:6pt}.sheet .padv{font-size:9.5pt;margin:0 0 8pt}
+  .sheet .prow{display:grid;grid-template-columns:34pt 1fr 40pt 26pt 46pt 60pt 84pt;column-gap:6pt;padding:4pt 0;border-bottom:.5pt solid #999;font-size:10pt}
+  .sheet .phead{font-size:8.5pt;font-weight:bold;border-bottom:1.5pt solid #000;padding:3pt 0}
+  .sheet .pgrp{font-weight:bold;font-size:10pt;background:#eee;padding:4pt 4pt;margin-top:6pt;border-bottom:.5pt solid #999}
+  .sheet .pgrp span{font-weight:normal;font-size:9pt;color:#444}
+  .sheet .pg{page-break-after:always;break-after:page}.sheet .pg:last-child{page-break-after:auto;break-after:auto}
+  .sheet .pl{font-weight:bold;font-size:12pt}.sheet .pn{font-size:8.5pt;color:#555}.sheet .pbid{border-left:.5pt solid #999;padding-left:4pt}`;
+function fmtClose(iso) {
+  const m = /^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d):(\d\d))?/.exec(iso || ''); if (!m) return '';
+  const dt = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  let t = dt.toLocaleDateString('en-AU', {weekday:'short', day:'numeric', month:'short', year:'numeric', timeZone:'UTC'});
+  if (m[4] != null && (+m[4] || +m[5])) { const h = +m[4]; t += ', ' + (h % 12 || 12) + ':' + m[5] + (h < 12 ? 'am' : 'pm'); }
+  return t;
+}
+function sheetBody(ls) {
+  const today=new Date().toLocaleDateString('en-AU',{day:'numeric',month:'long',year:'numeric'});
+  const row=(l,inGrp)=>`<div class="prow"><div class="pl">${l.lot}</div><div>${inGrp?'':`<b>${esc(l.name)}</b>${l.region?', '+esc(l.region):''}`}${l.conditions?`<div class="pn">${esc(l.conditions)}</div>`:''}</div><div>${esc(l.vintage||'NV')}</div><div>${esc(l.qty||'')}</div><div>${esc(l.format||'')}</div><div>${esc(l.price||'')}</div><div class="pbid"></div></div>`;
+  const colhead='<div class="prow phead"><div>Lot</div><div>Wine</div><div>Vintage</div><div>Qty</div><div>Size</div><div>Estimate</div><div class="pbid">My max bid</div></div>';
+  // Fixed pages with explicit breaks (Safari lays these out far more reliably than one long page). Heights are estimates in points.
+  const items=[];
+  bidBlocks(ls).forEach(bl=>{
+    if (bl.head) items.push({h:26,html:`<div class="pgrp">${esc(bl.head.name)}${bl.head.region?', '+esc(bl.head.region):''} <span>· ${esc(bl.head.format)} · ${bl.head.n} of ${bl.head.total} lots in your list</span></div>`});
+    bl.lots.forEach(l=>items.push({h:24+(l.conditions?11:0)+(!bl.head&&((l.name||'').length+(l.region||'').length>48)?13:0),html:row(l,!!bl.head)}));
+  });
+  const pages=[]; let cur=[], used=0, cap=440;
+  items.forEach(it=>{ if(used+it.h>cap && cur.length){ pages.push(cur); cur=[]; used=0; cap=640; } cur.push(it.html); used+=it.h; });
+  if (cur.length) pages.push(cur);
+  const cl=fmtClose(monthMeta.closes);
+  const head=`<h1>Bid list</h1><div class="pmeta">Prepared ${today} · ${ls.length} lot${ls.length>1?'s':''}. Estimates are the catalogue's, not current bids.</div><h2>${esc(monthMeta.name||'Auction')}${cl?' · Closes '+esc(cl):''}</h2>`;
+  return `<div class="sheet">`+pages.map((pg,i)=>`<div class="pg">${i===0?head:`<div class="pmeta">Bid list · page ${i+1} of ${pages.length}</div>`}${colhead}${pg.join('')}${i===pages.length-1?`<div class="pmeta" style="margin-top:8pt">Lot numbers: ${ls.map(l=>l.lot).join(', ')}</div>`:''}</div>`).join('')+`</div>`;
+}
+function printBids() {
+  if (!bidData().length) { alert('The bid list is empty. Click + beside a lot first.'); return; }
+  // Same path as Cmd+P: the beforeprint handler below fills the sheet as the print starts
+  window.print();
+}
+window.addEventListener('beforeprint',()=>{ if(bidsOn && selLots.size){ document.getElementById('printSheet').innerHTML=sheetBody(bidData()); document.body.classList.add('printbids'); } });
+window.addEventListener('afterprint',()=>document.body.classList.remove('printbids'));
+(function(){ const st=document.createElement('style'); st.textContent='@media print{'+SHEET_CSS+'}'; document.head.appendChild(st); })();
+
+function csvBids() {
+  const ls=bidData();
+  if (!ls.length) { alert('The bid list is empty. Click + beside a lot first.'); return; }
+  const q=x=>'"'+String(x==null?'':x).replace(/"/g,'""')+'"';
+  const rows=[['Lot','Wine','Region','Vintage','Qty','Size','Estimate','Conditions','My max bid']];
+  ls.forEach(l=>rows.push([l.lot,l.name,l.region,l.vintage||'NV',l.qty,l.format,l.price,l.conditions,'']));
+  const blob=new Blob(['﻿'+rows.map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv'});
+  const u=URL.createObjectURL(blob), el=document.createElement('a');
+  el.href=u; el.download='bid-list.csv'; document.body.appendChild(el); el.click(); el.remove();
+  setTimeout(()=>URL.revokeObjectURL(u),2000);
+}
+</script>
+</body>
+</html>
