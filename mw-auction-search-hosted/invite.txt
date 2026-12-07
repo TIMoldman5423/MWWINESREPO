@@ -1,3 +1,0 @@
-The first time you sign in you will be asked to read and accept our terms of use. This tool works with catalogues from an auction house that has rules about the use of its content, and we want to make sure we respect them. Please read the terms carefully; you cannot use the tool until you accept them.
-
-You will need to capture the catalogue yourself, in your own browser, from the auction website using the capture button described under Setup in the app, then load the file. Nothing from the catalogue is sent to or stored on the server.
